@@ -1,12 +1,97 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Entry } from "@/lib/model";
 import { GROUP_SEEDS, type GroupProfile } from "@/lib/group-data";
 import existingNews from "@/lib/official-news.json";
 
 type RequestFn = (path: string, options?: RequestInit) => Promise<any>;
+
+const groupSectionItems = [
+  ["overview", "グループ概要"],
+  ["activities", "活動内容"],
+  ["members", "メンバー"],
+  ["posts", "活動記事・成果物"],
+] as const;
+
+function GroupSideNav({ groupName }: { groupName: string }) {
+  const [activeSection, setActiveSection] = useState("overview");
+  const activeSectionRef = useRef("overview");
+  const frameRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    activeSectionRef.current = "overview";
+    setActiveSection("overview");
+    let sections: HTMLElement[] = [];
+    let retryTimer: number | null = null;
+
+    const readSections = () => {
+      sections = groupSectionItems
+        .map(([id]) => document.getElementById(id))
+        .filter((section): section is HTMLElement => Boolean(section));
+      return sections.length > 0;
+    };
+
+    const updateActiveSection = () => {
+      if (frameRef.current !== null) return;
+      frameRef.current = window.requestAnimationFrame(() => {
+        frameRef.current = null;
+        if (!readSections()) {
+          // The detail page can be mounted after this component. Retry once
+          // without making the navigation permanently inactive.
+          if (retryTimer === null) {
+            retryTimer = window.setTimeout(() => {
+              retryTimer = null;
+              updateActiveSection();
+            }, 60);
+          }
+          return;
+        }
+        const marker = window.scrollY + Math.min(240, window.innerHeight * 0.32);
+        let current = sections[0];
+        for (const section of sections) {
+          const top = section.getBoundingClientRect().top + window.scrollY;
+          if (top <= marker) current = section;
+          else break;
+        }
+        if (current.id !== activeSectionRef.current) {
+          activeSectionRef.current = current.id;
+          setActiveSection(current.id);
+        }
+      });
+    };
+
+    readSections();
+    const observer = new IntersectionObserver(updateActiveSection, {
+      rootMargin: "-18% 0px -62% 0px",
+      threshold: [0, 0.2, 0.6],
+    });
+    sections.forEach((section) => observer.observe(section));
+    window.addEventListener("scroll", updateActiveSection, { passive: true });
+    updateActiveSection();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", updateActiveSection);
+      if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+    };
+  }, [groupName]);
+
+  return (
+    <aside className="group-side-nav">
+      <nav aria-label={`${groupName}のページ内メニュー`}>
+        <strong>{groupName}</strong>
+        {groupSectionItems.map(([id, label]) => (
+          <a key={id} href={`#${id}`} aria-current={activeSection === id ? "location" : undefined}>
+            <span aria-hidden="true">↓</span>
+            {label}
+          </a>
+        ))}
+      </nav>
+    </aside>
+  );
+}
 
 export function GroupPages({ groups, entries, path }: { groups: GroupProfile[]; entries: Entry[]; path?: string }) {
   const group = groups.find((item) => item.slug === path || item.id === path);
@@ -18,7 +103,7 @@ export function GroupPages({ groups, entries, path }: { groups: GroupProfile[]; 
   const memberTotal = group.membersByGrade.reduce((sum, count) => sum + count, 0);
   return <article className="group-detail">
     <div className="group-detail-grid">
-      <aside className="group-side-nav"><strong>{group.name}</strong><a href="#overview">グループ概要</a><a href="#activities">活動内容</a><a href="#members">メンバー</a><a href="#posts">活動記事・成果物</a></aside>
+      <GroupSideNav groupName={group.name} />
       <div className="group-detail-main">
         <div className="group-breadcrumb"><Link href="/groups">グループ一覧</Link><span>/</span>{group.name}</div>
         <header className="group-hero"><img src={group.image || "/images/official/skill.png"} alt={group.name} /><div><span className="eyebrow">DATADREAMERS GROUP</span><h1>{group.name}</h1><p>{group.catchphrase}</p></div></header>
@@ -44,7 +129,7 @@ export function GroupManager({ request }: { request: RequestFn }) {
   const [selected, setSelected] = useState<GroupProfile>(GROUP_SEEDS[0]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void request("groups").then((data) => { if (data.groups?.length) { setGroups(data.groups); setSelected(data.groups[0]); } }).catch((error) => setMessage(error.message)); }, [request]);
+  useEffect(() => { void request("group").then((data) => { if (data.groups?.length) { setGroups(data.groups); setSelected(data.groups[0]); } }).catch((error) => setMessage(error.message)); }, [request]);
   function update(key: keyof GroupProfile, value: string | number[]) { setSelected((current) => ({ ...current, [key]: value })); }
   async function upload(file?: File) {
     if (!file) return;
@@ -57,7 +142,7 @@ export function GroupManager({ request }: { request: RequestFn }) {
   async function save() {
     setBusy(true); setMessage("");
     try {
-      const data = await request(`groups${selected.id ? `/${selected.id}` : ""}`, { method: selected.id ? "PATCH" : "POST", body: JSON.stringify({ group: selected }) });
+      const data = await request(`group${selected.id ? `/${selected.id}` : ""}`, { method: selected.id ? "PATCH" : "POST", body: JSON.stringify({ group: selected }) });
       const saved = data.group as GroupProfile;
       setGroups((items) => [...items.filter((item) => item.slug !== saved.slug), saved]); setSelected(saved); setMessage("グループ紹介を保存しました。");
     } catch (error) { setMessage((error as Error).message); }
@@ -68,7 +153,7 @@ export function GroupManager({ request }: { request: RequestFn }) {
     try {
       const current = [...groups];
       for (const item of current.filter((group) => !group.id)) {
-        const data = await request("groups", { method: "POST", body: JSON.stringify({ group: item }) });
+        const data = await request("group", { method: "POST", body: JSON.stringify({ group: item }) });
         const saved = data.group as GroupProfile;
         const index = current.findIndex((group) => group.slug === item.slug);
         if (index >= 0) current[index] = saved;
@@ -79,7 +164,7 @@ export function GroupManager({ request }: { request: RequestFn }) {
   }
   return <section className="group-manager"><div className="studio-heading"><div><div className="eyebrow">CMS CONTENT</div><h1>グループ紹介の編集</h1></div></div>
     {message && <p className="notice" role="status">{message}</p>}
-    {groups.some((group) => !group.id) && <div className="notice group-register-note"><p>初期6グループをCMSの参照先として登録できます。紹介フィールドをgroups APIに追加してから実行してください。</p><button className="button" disabled={busy} onClick={() => void registerInitialGroups()}>初期6グループをCMSに登録</button></div>}
+    {groups.some((group) => !group.id) && <div className="notice group-register-note"><p>初期6グループをCMSの「group」APIに登録できます。紹介フィールドを設定してから実行してください。</p><button className="button" disabled={busy} onClick={() => void registerInitialGroups()}>初期6グループをCMSに登録</button></div>}
     <label className="field"><span>編集するグループ</span><select value={selected.slug} onChange={(event) => setSelected(groups.find((group) => group.slug === event.target.value) || GROUP_SEEDS[0])}>{groups.map((group) => <option key={group.slug} value={group.slug}>{group.name}</option>)}</select></label>
     <label className="field"><span>グループ名</span><input value={selected.name} onChange={(event) => update("name", event.target.value)} /></label>
     <label className="field"><span>ページID（英数字・ハイフン）</span><input value={selected.slug} onChange={(event) => update("slug", event.target.value)} /></label>
@@ -101,7 +186,30 @@ export function NewsPage({ items }: { items: Record<string, any>[] }) {
 }
 
 export function NewsEditor({ request }: { request: RequestFn }) {
-  const [link, setLink] = useState(""); const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
-  async function submit(event: React.FormEvent) { event.preventDefault(); setBusy(true); setMessage(""); try { await request("news", { method: "POST", body: JSON.stringify({ link }) }); setLink(""); setMessage("お知らせを投稿しました。"); } catch (error) { setMessage((error as Error).message); } finally { setBusy(false); } }
-  return <form className="news-editor" onSubmit={(event) => void submit(event)}><div className="studio-heading"><div><div className="eyebrow">NEWS</div><h1>お知らせを投稿</h1></div></div><label className="field"><span>お知らせのリンク</span><input type="url" required value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://example.com/news" /></label><p className="hint">現在のmicroCMS「news」APIにはリンク欄が設定されています。</p>{message && <p className="notice" role="status">{message}</p>}<button className="button primary" disabled={busy}>{busy ? "投稿中…" : "お知らせを投稿"}</button></form>;
+  const [title, setTitle] = useState("");
+  const [link, setLink] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      await request("news", { method: "POST", body: JSON.stringify({ title, link }) });
+      setTitle("");
+      setLink("");
+      setMessage("お知らせを投稿しました。");
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <form className="news-editor" onSubmit={(event) => void submit(event)}>
+    <div className="studio-heading"><div><div className="eyebrow">NEWS</div><h1>お知らせを投稿</h1></div></div>
+    <label className="field"><span>お知らせのタイトル</span><input type="text" required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="お知らせのタイトル" /></label>
+    <label className="field"><span>お知らせのリンク</span><input type="url" required value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://example.com/news" /></label>
+    {message && <p className="notice" role="status">{message}</p>}
+    <button className="button primary" disabled={busy}>{busy ? "投稿中…" : "お知らせを投稿"}</button>
+  </form>;
 }

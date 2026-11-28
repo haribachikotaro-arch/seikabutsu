@@ -92,25 +92,28 @@ function Connected(props: {
   demo: boolean;
   localWrite: boolean;
 }) {
-  const { isSignedIn } = useAuth();
-  return <Workspace {...props} signedIn={!!isSignedIn} />;
+  const { isLoaded, isSignedIn } = useAuth();
+  return <Workspace {...props} authReady={isLoaded} signedIn={!!isSignedIn} />;
 }
 function Workspace({
   path,
   demo,
   localWrite,
   signedIn,
+  authReady = true,
 }: {
   path: string[];
   demo: boolean;
   localWrite: boolean;
   signedIn?: boolean;
+  authReady?: boolean;
 }) {
   const router = useRouter();
   const [entries, setEntries] = useState<Entry[]>(demo ? seed : []);
   const [groups, setGroups] = useState<GroupProfile[]>(GROUP_SEEDS);
   const [newsItems, setNewsItems] = useState<Record<string, any>[]>([]);
   const [member, setMember] = useState<Member | null>(null);
+  const [memberLoading, setMemberLoading] = useState(!demo);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!demo);
   const request: RequestFn = useCallback(
@@ -155,19 +158,41 @@ function Workspace({
   }, [request]);
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+  useEffect(() => {
+    let cancelled = false;
+    if (demo || !authReady) {
+      setMemberLoading(!demo);
+      return () => {
+        cancelled = true;
+      };
+    }
     if (!signedIn) {
       setMember(null);
-      return;
+      setMemberLoading(false);
+      return () => {
+        cancelled = true;
+      };
     }
+    setMemberLoading(true);
     void request("me")
-      .then((d) => setMember(d.member))
-      .catch(() => setMember(null));
-  }, [refresh, request, signedIn]);
+      .then((d) => {
+        if (!cancelled) setMember(d.member);
+      })
+      .catch(() => {
+        if (!cancelled) setMember(null);
+      })
+      .finally(() => {
+        if (!cancelled) setMemberLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, demo, request, signedIn]);
   const section = path[0] || "home";
   const privatePage = ["studio", "admin"].includes(section);
+  const portalReady = demo || (authReady && !memberLoading);
   const published = entries.filter((e) => e.status === "published");
-  const [showTop, setShowTop] = useState(false);
-  useEffect(() => { const onScroll = () => setShowTop(window.scrollY > 420); window.addEventListener("scroll", onScroll, { passive: true }); onScroll(); return () => window.removeEventListener("scroll", onScroll); }, []);
   async function enterAdminDemo() {
     try {
       const result = await request("demo-session", { method: "POST", body: JSON.stringify({ role: "admin" }) });
@@ -207,14 +232,32 @@ function Workspace({
           >
             私たちについて
           </Link>
-          <Link href="/for-new-dreamers">新入生の方へ</Link>
-          <Link href="/news">お知らせ</Link>
-          <Link href="/contact">お問い合わせ</Link>
+          <Link
+            href="/for-new-dreamers"
+            aria-current={section === "for-new-dreamers" ? "page" : undefined}
+          >
+            新入生の方へ
+          </Link>
+          <Link
+            href="/news"
+            aria-current={section === "news" ? "page" : undefined}
+          >
+            お知らせ
+          </Link>
+          <Link
+            href="/contact"
+            aria-current={section === "contact" ? "page" : undefined}
+          >
+            お問い合わせ
+          </Link>
         </nav>
-        <Link className="studio-link" href={member ? "/studio" : "/login"}>
-          {member ? "投稿スタジオ" : "メンバーログイン"} <span>↗</span>
+        <Link
+          className="studio-link"
+          href={!portalReady ? "/studio" : member ? "/studio" : "/login"}
+        >
+          {!portalReady || member ? "投稿スタジオ" : "メンバーログイン"} <span>↗</span>
         </Link>
-        {!demo && signedIn && <UserButton />}
+        {!demo && authReady && signedIn && <UserButton />}
       </header></div>
       <main id="main" className={"wrap " + (privatePage ? "workspace" : "")}>
         {demo && (
@@ -231,9 +274,7 @@ function Workspace({
           </div>
         )}
         {loading ? (
-          <p className="empty" role="status">
-            読み込んでいます…
-          </p>
+          <div className="page-loading" aria-busy="true" />
         ) : section === "home" ? (
           <Home entries={published} />
         ) : section === "groups" ? (
@@ -255,6 +296,8 @@ function Workspace({
               entries={published.filter((e) => e.kind === section)}
             />
           )
+        ) : (section === "login" || section === "register") && !demo && !authReady ? (
+          <div className="page-loading" aria-busy="true" />
         ) : section === "login" || section === "register" ? (
           <div className="auth-page">
             <div className="eyebrow">DataDreamers メンバー専用</div>
@@ -310,7 +353,9 @@ function Workspace({
           </div>
         ) : privatePage ? (
           <>
-            {!member ? (
+            {!portalReady ? (
+              <div className="page-loading" aria-busy="true" />
+            ) : !member ? (
               <JoinOrLogin
                 signedIn={signedIn}
                 request={request}
@@ -391,7 +436,6 @@ function Workspace({
         </div>
         <div className="footer-bottom">© {new Date().getFullYear()} Data Dreamers. All Rights Reserved.</div>
       </footer></div>
-      {showTop && <button className="back-to-top" aria-label="ページの先頭へ戻る" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑<span>TOP</span></button>}
     </>
   );
 }
@@ -732,9 +776,7 @@ function Launch({ entry: e }: { entry: Entry }) {
             className="button primary"
             onClick={() => {
               setActive(!active);
-              setMessage(
-                "読み込んでいます。表示されない場合は別タブで開いてください。",
-              );
+              setMessage("");
             }}
           >
             {active ? "画面を閉じる ×" : "このページで開く ↗"}
@@ -945,7 +987,7 @@ function Studio({
           </Link>
           <Link className="button" href="/studio/new/news">＋ お知らせを投稿</Link>
           <Link className="button" href="/studio/groups">グループ紹介を編集</Link>
-          <Link className="button primary" href="/studio/new/works">
+          <Link className="button" href="/studio/new/works">
             ＋ 成果物を投稿する
           </Link>
         </div>
@@ -1267,7 +1309,6 @@ function RichTextEditor({
         }}
         onBlur={(e) => onChange(e.currentTarget.innerHTML)}
       />
-      <p className="hint">画像はmicroCMSメディアに保存されます。画像を選ぶと配置と幅を調整できます。</p>
     </div>
   );
 }
@@ -1301,6 +1342,74 @@ function Editor({
   const [saved, setSaved] = useState(false);
   const [section, setSection] = useState("basic");
   const [requestId, setRequestId] = useState("");
+  type EditorStep = {
+    id: "basic" | "content" | "tech" | "settings";
+    label: string;
+    fields: (keyof Entry)[];
+  };
+  const editorSteps: EditorStep[] = [
+    {
+      id: "basic",
+      label: "基本情報",
+      fields: ["title", "slug", "description", "authorName", "groupName"],
+    },
+    {
+      id: "content",
+      label: "紹介内容",
+      fields: ["eyecatch", "imageAlt", "content"],
+    },
+    ...(kind === "works"
+      ? [
+          {
+            id: "tech" as const,
+            label: "技術情報",
+            fields: [
+              "techStack",
+              "backendType",
+              "repositoryUrl",
+              "demoVideoUrl",
+            ] as (keyof Entry)[],
+          },
+          {
+            id: "settings" as const,
+            label: "公開設定",
+            fields: ["appUrl", "displayMode"] as (keyof Entry)[],
+          },
+        ]
+      : []),
+  ];
+  const publishPreview = { ...entry, status: "published" as const };
+  const publishErrors = validateEntry(publishPreview, true, demo);
+  const requiredKeys: (keyof Entry)[] = [
+    "title",
+    "slug",
+    "description",
+    "authorName",
+    "content",
+    "eyecatch",
+    "imageAlt",
+    ...(kind === "works"
+      ? (["techStack", "appUrl"] as (keyof Entry)[])
+      : []),
+  ];
+  const hasValue = (key: keyof Entry) => {
+    const value = entry[key];
+    return Array.isArray(value)
+      ? value.some((item) => String(item).trim())
+      : typeof value === "string"
+        ? value.trim().length > 0
+        : Boolean(value);
+  };
+  const completedRequired = requiredKeys.filter(
+    (key) => hasValue(key) && !publishErrors[key],
+  ).length;
+  const progressPercent = Math.round(
+    (completedRequired / requiredKeys.length) * 100,
+  );
+  const requiredFieldsComplete = Object.keys(publishErrors).length === 0;
+  const currentStepIndex = editorSteps.findIndex((step) => step.id === section);
+  const currentStep = currentStepIndex >= 0 ? editorSteps[currentStepIndex] : null;
+  const nextStep = currentStepIndex >= 0 ? editorSteps[currentStepIndex + 1] : undefined;
   useEffect(() => {
     setMessage("");
     setErrors({});
@@ -1422,6 +1531,28 @@ function Editor({
       setBusy(false);
     }
   }
+  function goNext() {
+    if (!currentStep) return;
+    const currentErrors = Object.fromEntries(
+      Object.entries(publishErrors).filter(([key]) =>
+        currentStep.fields.includes(key as keyof Entry),
+      ),
+    );
+    if (Object.keys(currentErrors).length) {
+      setErrors((current) => ({ ...current, ...currentErrors }));
+      setMessage("この項目の必須欄を確認してください。");
+      return;
+    }
+    if (nextStep) {
+      setSection(nextStep.id);
+      window.requestAnimationFrame(() => {
+        document.querySelector(".editor-body")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    }
+  }
   const field = (
     key: keyof Entry,
     label: string,
@@ -1472,9 +1603,11 @@ function Editor({
   );
   if (!loaded)
     return (
-      <p role="status" className="empty">
-        {message || "投稿を読み込んでいます…"}
-      </p>
+      message ? (
+        <p role="alert" className="notice error">{message}</p>
+      ) : (
+        <div className="page-loading" aria-busy="true" />
+      )
     );
   return (
     <>
@@ -1494,34 +1627,48 @@ function Editor({
       <p className="editor-intro">
         {kind === "works"
           ? "つくったものと、その工夫を伝えましょう。"
-          : "活動で気づいたこと、学んだことを記録しましょう。"}{" "}
-        公開すると、すぐにサイトへ掲載されます。
+          : "活動で気づいたこと、学んだことを記録しましょう。"}
       </p>
       <div className="editor-layout">
         <aside className="editor-sections">
-          {[
-            ["basic", "基本情報"],
-            ["content", "紹介内容"],
-            ...(kind === "works" ? [["tech", "技術情報"]] : []),
-            ["settings", "公開設定"],
-            ["all", "すべて表示"],
-          ].map(([v, label]) => (
+          <div className="editor-progress-mini" aria-live="polite">
+            <span>入力進捗</span>
+            <strong>{progressPercent}%</strong>
+            <span>{completedRequired}/{requiredKeys.length}</span>
+          </div>
+          <div className="editor-progress-line" aria-hidden="true">
+            <span style={{ width: `${progressPercent}%` }} />
+          </div>
+          {editorSteps.map((step) => {
+            const complete = step.fields.every(
+              (key) => !publishErrors[key] && (!requiredKeys.includes(key) || hasValue(key)),
+            );
+            const hasError = step.fields.some((key) => publishErrors[key]);
+            return (
             <button
-              key={v}
-              aria-pressed={section === v}
-              onClick={() => setSection(v)}
+              key={step.id}
+              aria-pressed={section === step.id}
+              onClick={() => setSection(step.id)}
             >
-              {label}
+              <span
+                className="editor-step-status"
+                aria-label={complete ? "入力済み" : hasError ? "要確認" : "未入力"}
+              >
+                {complete ? "✓" : hasError ? "!" : "○"}
+              </span>
+              <span>{step.label}</span>
               <span>→</span>
             </button>
-          ))}
-          <p>
-            下書きは非公開です。
-            <br />
-            プレビューで確認してから
-            <br />
-            公開してください。
-          </p>
+            );
+          })}
+          <button
+            aria-pressed={section === "all"}
+            onClick={() => setSection("all")}
+          >
+            <span className="editor-step-status" aria-hidden="true">＋</span>
+            <span>すべて表示</span>
+            <span>→</span>
+          </button>
         </aside>
         <div className="editor-body">
           <fieldset disabled={busy}>
@@ -1583,13 +1730,13 @@ function Editor({
                 </div>
                 {field("imageAlt", "画像の説明（代替テキスト）", true, 160)}
                 <label className="field rich-content-field">
-                  <span>\u672c\u6587 <small>\u5fc5\u9808</small><em>{entry.content.length} / 100000</em></span>
+                  <span>本文 <small>必須</small><em>{entry.content.length} / 100000</em></span>
                   <RichTextEditor
                     value={entry.content}
                     onChange={(html) => change("content", html)}
                     onUploadImage={uploadInlineImage}
                   />
-                  <span className={errors.content ? "field-error" : "hint"}>{errors.content || "\u753b\u50cf\u306f\u3001microCMS\u306e\u30e1\u30c7\u30a3\u30a2\u306b\u4fdd\u5b58\u3055\u308c\u307e\u3059\u3002\u672c\u6587\u5185\u306e\u753b\u50cf\u3092\u9078\u3076\u3068\u3001\u914d\u7f6e\u3068\u5e45\u3092\u8abf\u6574\u3067\u304d\u307e\u3059\u3002"}</span>
+                  {errors.content && <span className="field-error">{errors.content}</span>}
                 </label>
               </section>
             )}
@@ -1641,33 +1788,21 @@ function Editor({
                 {field("demoVideoUrl", "デモ動画URL", false, 2000, "url")}
               </section>
             )}
-            {(section === "settings" || section === "all") && (
+            {kind === "works" && (section === "settings" || section === "all") && (
               <section>
                 <h2>公開設定</h2>
-                {kind === "works" && (
-                  <>
-                    {field("appUrl", "公開アプリURL", true, 2000, "url")}
-                    <label className="field">
-                      <span>作品の表示方法</span>
-                      <select
-                        value={entry.displayMode}
-                        onChange={(e) => change("displayMode", e.target.value)}
-                      >
-                        <option value="linkOnly">別のタブで開く</option>
-                        <option value="iframe">ページ内で起動 ＋ 別タブ</option>
-                      </select>
-                      <span className="hint">
-                        公開HTTPS URLは許可リストへの登録なしでページ内表示できます。表示されない場合は、公開先がiframe表示を許可していない可能性があります。
-                      </span>
-                    </label>
-                  </>
-                )}
-                <p>
-                  「公開する」を押すと、一般閲覧者が読める状態になります。管理者の承認待ちはありません。
-                </p>
-                <p>
-                  非公開のまま作業を続ける場合は「下書き保存」を選んでください。
-                </p>
+                {field("appUrl", "公開アプリURL", true, 2000, "url")}
+                <label className="field">
+                  <span>作品の表示方法</span>
+                  <select
+                    value={entry.displayMode}
+                    onChange={(e) => change("displayMode", e.target.value)}
+                  >
+                    <option value="linkOnly">別のタブで開く</option>
+                    <option value="iframe">ページ内で起動 ＋ 別タブ</option>
+                  </select>
+                  {errors.displayMode && <span className="field-error">{errors.displayMode}</span>}
+                </label>
               </section>
             )}
           </fieldset>
@@ -1686,13 +1821,27 @@ function Editor({
             >
               {preview ? "プレビューを閉じる" : "プレビュー"}
             </button>
-            <button
-              className="button primary"
-              disabled={busy}
-              onClick={() => void save(true)}
-            >
-              {busy ? "処理中…" : "公開する ↗"}
-            </button>
+            {(section !== "all" || requiredFieldsComplete) && (
+              <button
+                className="button primary"
+                disabled={busy || (!nextStep && !requiredFieldsComplete)}
+                onClick={() => {
+                  if (nextStep) {
+                    goNext();
+                  } else if (requiredFieldsComplete) {
+                    void save(true);
+                  }
+                }}
+              >
+                {nextStep
+                  ? "次へ →"
+                  : requiredFieldsComplete
+                    ? busy
+                      ? "処理中…"
+                      : "公開する ↗"
+                    : "必須項目を入力"}
+              </button>
+            )}
           </div>
           {message && (
             <div

@@ -139,7 +139,6 @@ const updatePreview = () => {
   return true;
 };
 
-// 安全なiframeの動的ロード（仕様書のセキュリティ要件を満たす）
 const mountIframe = () => {
   if (!updatePreview()) return;
   const data = getFormData();
@@ -153,7 +152,7 @@ const mountIframe = () => {
   iframe.title = `${data.title}のデモ`;
   iframe.className = 'w-full h-full border-0';
   
-  // セキュリティ属性設定
+
   iframe.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-downloads');
   iframe.setAttribute('loading', 'lazy');
   iframe.setAttribute('referrerpolicy', 'no-referrer');
@@ -173,6 +172,7 @@ const mountIframe = () => {
 const closeIframe = () => {
   $frameContainer.innerHTML = '';
   $frameStage.classList.add('hidden');
+ 
 };
 
 // イベント登録

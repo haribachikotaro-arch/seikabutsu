@@ -154,50 +154,127 @@ function fail(message: string, status = 400, fields?: Record<string, string>) {
 function cmsKind(kind: string) {
   return kind === "works" || kind === "articles" ? kind : null;
 }
+
+function isGroupRoutePart(value: string | undefined) {
+  return value === "group" || value === "groups";
+}
+
+function cmsText(value: unknown) {
+  if (Array.isArray(value)) return cmsText(value[0]);
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return String(record.name ?? record.value ?? record.text ?? record.url ?? "");
+  }
+  return typeof value === "string" ? value : "";
+}
+
+function parseGroupMemberCounts(raw: Record<string, any>, fallback?: GroupProfile) {
+  let memberValue: unknown = raw.member;
+  if (typeof memberValue === "string") {
+    try {
+      memberValue = JSON.parse(memberValue);
+    } catch {
+      // Older records may contain plain text. Fall back to the legacy fields.
+    }
+  }
+  const read = (index: number) => {
+    const grade = index + 1;
+    const candidates = [
+      `grade${grade}`,
+      String(grade),
+      `${grade}年生`,
+      `members-grade-${grade}`,
+      `membersGrade${grade}`,
+    ];
+    if (Array.isArray(memberValue) && memberValue[index] !== undefined) {
+      const value = Number(memberValue[index]);
+      if (Number.isFinite(value)) return Math.max(0, Math.trunc(value));
+    }
+    if (memberValue && typeof memberValue === "object") {
+      const record = memberValue as Record<string, unknown>;
+      for (const key of candidates) {
+        if (record[key] !== undefined) {
+          const value = Number(record[key]);
+          if (Number.isFinite(value)) return Math.max(0, Math.trunc(value));
+        }
+      }
+    }
+    for (const key of candidates) {
+      if (raw[key] !== undefined) {
+        const value = Number(raw[key]);
+        if (Number.isFinite(value)) return Math.max(0, Math.trunc(value));
+      }
+    }
+    return fallback?.membersByGrade[index] || 0;
+  };
+  return [0, 1, 2, 3].map(read);
+}
+
 function cmsGroup(raw: Record<string, any>, fallback?: GroupProfile): GroupProfile {
-  const name = typeof raw.name === "string" ? raw.name : fallback?.name || "";
-  const image = typeof raw.image === "string" ? raw.image : raw.image?.url || "";
-  const number = (key: string, index: number) => Number(raw[key] ?? raw[`members-grade-${index + 1}`] ?? raw[`grade${index + 1}`] ?? fallback?.membersByGrade[index] ?? 0) || 0;
+  const name = cmsText(raw.group) || cmsText(raw.name) || fallback?.name || "";
+  const image = cmsText(raw.introduction) || cmsText(raw.image);
   return {
     id: raw.id || fallback?.id || "",
     name: canonicalGroupName(name),
     slug: raw.slug || fallback?.slug || slugifyGroup(name),
-    catchphrase: raw.catchphrase || raw.oneLine || fallback?.catchphrase || "",
+    catchphrase: raw["brief-introduction"] || raw.catchphrase || raw.oneLine || fallback?.catchphrase || "",
     image: image || fallback?.image || "",
     overview: raw.overview || fallback?.overview || "",
     activities: raw.activities || fallback?.activities || "",
-    membersByGrade: [0, 1, 2, 3].map((index) => number(`membersGrade${index + 1}`, index)),
+    membersByGrade: parseGroupMemberCounts(raw, fallback),
   };
 }
-async function cmsGroups(): Promise<GroupProfile[]> {
+
+async function cmsGroupCollection(): Promise<{ endpoint: "group"; rows: Record<string, any>[] }> {
   const rows: Record<string, any>[] = [];
   for (let offset = 0; ; offset += 100) {
-    const result = await cmsRequest(`groups?limit=100&offset=${offset}`);
+    const result = await cmsRequest(`group?limit=100&offset=${offset}`);
     rows.push(...(result.contents || []));
     if (rows.length >= (result.totalCount || 0) || !result.contents?.length) break;
   }
+  return { endpoint: "group", rows };
+}
+
+async function cmsGroups(): Promise<GroupProfile[]> {
+  const { rows } = await cmsGroupCollection();
   return GROUP_SEEDS.map((fallback) => {
-    const row = rows.find((item) => groupNameAliases(fallback.name).includes(item.name));
+    const row = rows.find((item) => {
+      const name = cmsText(item.group) || cmsText(item.name);
+      return groupNameAliases(fallback.name).includes(canonicalGroupName(name));
+    });
     return cmsGroup(row || {}, fallback);
   });
 }
+
 function cmsGroupPayload(input: Record<string, unknown>, fallback?: GroupProfile) {
-  const name = String(input.name ?? fallback?.name ?? "").trim();
+  const name = String(input.name ?? input.group ?? fallback?.name ?? "").trim();
   if (!name || name.length > 80) throw new Error("グループ名を80文字以内で入力してください。");
   const members = Array.isArray(input.membersByGrade) ? input.membersByGrade : fallback?.membersByGrade || [0, 0, 0, 0];
   const counts = [0, 1, 2, 3].map((index) => Number(members[index] || 0));
   if (counts.some((count) => !Number.isInteger(count) || count < 0 || count > 999)) throw new Error("学年別人数は0〜999の整数で入力してください。");
   const image = String(input.image ?? fallback?.image ?? "").trim();
   if (image && !/^https:\/\//i.test(image) && !image.startsWith("/")) throw new Error("画像URLを確認してください。");
-  return {
-    name,
-    slug: String(input.slug ?? fallback?.slug ?? slugifyGroup(name)).trim().toLowerCase(),
-    catchphrase: String(input.catchphrase ?? fallback?.catchphrase ?? "").slice(0, 160),
-    image,
-    overview: String(input.overview ?? fallback?.overview ?? "").slice(0, 10000),
-    activities: String(input.activities ?? fallback?.activities ?? "").slice(0, 10000),
-    "members-grade-1": counts[0], "members-grade-2": counts[1], "members-grade-3": counts[2], "members-grade-4": counts[3],
+  const slug = String(input.slug ?? fallback?.slug ?? slugifyGroup(name)).trim().toLowerCase();
+  const catchphrase = String(input.catchphrase ?? fallback?.catchphrase ?? "").slice(0, 160);
+  const overview = String(input.overview ?? fallback?.overview ?? "").slice(0, 10000);
+  const activities = String(input.activities ?? fallback?.activities ?? "").slice(0, 10000);
+  const member = JSON.stringify({ grade1: counts[0], grade2: counts[1], grade3: counts[2], grade4: counts[3] });
+  const payload: Record<string, unknown> = {
+    // microCMS select fields are represented as an array in the Content API.
+    // The retry below keeps compatibility with installations where `group`
+    // was created as a text field instead.
+    group: [name],
+    slug,
+    "brief-introduction": catchphrase,
+    overview,
+    activities,
+    member,
   };
+  // The CMS `introduction` field is an image field. Seed groups use local
+  // `/images/...` paths for the site fallback, which are not valid CMS image
+  // URLs. Only send uploaded HTTPS media URLs to microCMS.
+  if (/^https:\/\//i.test(image)) payload.introduction = image;
+  return payload;
 }
 const richHtmlOptions: sanitizeHtml.IOptions = {
   allowedTags: ["h1", "h2", "h3", "h4", "h5", "p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li", "a", "blockquote", "pre", "code", "figure", "img", "figcaption", "hr"],
@@ -306,9 +383,12 @@ async function cmsPayload(entry: Entry, clearEmptyGroup = false) {
     // Keep the field ID aligned with the current schema.  cmsRequest has a
     // compatibility fallback for installations where the field has not been
     // added to the API yet.
-    payload.groups = [canonicalGroupName(entry.groupName.trim())];
+    // The current `groups` field is a single-select field. Keep the value as
+    // a string; cmsRequest also accepts the legacy array shape from older
+    // schemas when reading existing content.
+    payload.groups = canonicalGroupName(entry.groupName.trim());
   } else if (clearEmptyGroup) {
-    payload.groups = [];
+    payload.groups = "";
   }
   return payload;
 }
@@ -357,10 +437,50 @@ async function cmsRequest(endpoint: string, init: RequestInit = {}, allowUnknown
         // Fall through and report the original CMS error.
       }
     }
+    if (
+      allowUnknownGroupFallback &&
+      typeof init.body === "string" &&
+      /['"]groups['"].*(unexpected data type|must be an array)/i.test(detail)
+    ) {
+      try {
+        const retryBody = JSON.parse(init.body) as Record<string, unknown>;
+        if (Array.isArray(retryBody.groups)) {
+          retryBody.groups = retryBody.groups[0] || "";
+          return cmsRequest(endpoint, { ...init, body: JSON.stringify(retryBody) }, false);
+        }
+        if (typeof retryBody.groups === "string") {
+          retryBody.groups = retryBody.groups ? [retryBody.groups] : [];
+          return cmsRequest(endpoint, { ...init, body: JSON.stringify(retryBody) }, false);
+        }
+      } catch {
+        // Fall through and report the original CMS error.
+      }
+    }
+    if (
+      allowUnknownGroupFallback &&
+      typeof init.body === "string" &&
+      /['"]group['"].*(unexpected data type|must be an array)/i.test(detail)
+    ) {
+      try {
+        const retryBody = JSON.parse(init.body) as Record<string, unknown>;
+        if (Array.isArray(retryBody.group)) {
+          retryBody.group = retryBody.group[0] || "";
+          return cmsRequest(endpoint, { ...init, body: JSON.stringify(retryBody) }, false);
+        }
+        if (typeof retryBody.group === "string") {
+          retryBody.group = retryBody.group ? [retryBody.group] : [];
+          return cmsRequest(endpoint, { ...init, body: JSON.stringify(retryBody) }, false);
+        }
+      } catch {
+        // Fall through and report the original CMS error.
+      }
+    }
     throw new Error(`microCMS ${response.status}${detail ? `: ${detail}` : ""}`);
   }
   if (response.status === 204) return null;
-  return response.json();
+  const responseType = response.headers.get("content-type") || "";
+  if (responseType.includes("application/json")) return response.json();
+  return response.text();
 }
 async function cmsPublishDraft(kind: "works" | "articles", id: string) {
   const response = await fetch(
@@ -392,7 +512,28 @@ async function cmsEntries(kind: "works" | "articles", data: Store) {
     contents.push(...(result.contents || []));
     if (contents.length >= (result.totalCount || 0) || !result.contents?.length) break;
   }
-  return contents.map((content) => cmsEntry(content, kind, data.cmsAuthors?.[content.id] || null));
+  const filtered = kind === "articles"
+    ? contents.filter((content) => !cmsText(content.news).trim())
+    : contents;
+  return filtered.map((content) => cmsEntry(content, kind, data.cmsAuthors?.[content.id] || null));
+}
+
+async function cmsNewsEntries() {
+  const contents: Record<string, any>[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const result = await cmsRequest(`articles?limit=100&offset=${offset}&orders=-publishedAt`);
+    contents.push(...(result.contents || []));
+    if (contents.length >= (result.totalCount || 0) || !result.contents?.length) break;
+  }
+  return contents
+    .filter((content) => cmsText(content.news).trim())
+    .map((content) => ({
+      id: content.id,
+      title: content.title || cmsText(content.news),
+      text: content.title || cmsText(content.news),
+      link: cmsText(content.news),
+      createdAt: content.publishedAt || content.createdAt || "",
+    }));
 }
 async function handleMicroCms(req: NextRequest, path: string[], route: string) {
   const data = await store();
@@ -401,11 +542,11 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
     const [works, articles, groups, news] = await Promise.all([
       cmsEntries("works", data), cmsEntries("articles", data),
       cmsGroups().catch(() => GROUP_SEEDS),
-      cmsRequest("news?limit=100&orders=-publishedAt").then((result) => result.contents || []).catch(() => []),
+      cmsNewsEntries().catch(() => []),
     ]);
     return NextResponse.json({ entries: [...works, ...articles].filter((entry) => entry.status === "published").sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)), allowlist: data.allowlist || [], groups, news });
   }
-  if (route === "groups" && req.method === "GET") {
+  if (isGroupRoutePart(path[0]) && req.method === "GET") {
     if (path[1]) {
       const group = (await cmsGroups()).find((item) => item.id === path[1] || item.slug === path[1]);
       return group ? NextResponse.json({ group }) : fail("グループが見つかりません。", 404);
@@ -413,8 +554,7 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
     return NextResponse.json({ groups: await cmsGroups() });
   }
   if (route === "news" && req.method === "GET") {
-    const result = await cmsRequest("news?limit=100&orders=-publishedAt");
-    return NextResponse.json({ news: result.contents || [] });
+    return NextResponse.json({ news: await cmsNewsEntries() });
   }
   const localMember = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? null : session(req, data);
   const member = localMember || await clerkMember(req);
@@ -430,23 +570,49 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
     return res;
   }
   if (!member) return fail("ログインが必要です。", 401);
-  if (path[0] === "groups" && ["POST", "PATCH"].includes(req.method)) {
-    const existing = path[1] ? (await cmsGroups()).find((item) => item.id === path[1] || item.slug === path[1]) : undefined;
+  if (isGroupRoutePart(path[0]) && ["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+    const collection = await cmsGroupCollection();
+    const existing = path[1] ? collection.rows.map((item) => cmsGroup(item)).find((item) => item.id === path[1] || item.slug === path[1]) : undefined;
     if (path[1] && !existing) return fail("グループが見つかりません。", 404);
+    if (req.method === "DELETE") {
+      if (!path[1] || !existing?.id) return fail("削除対象のグループが見つかりません。", 404);
+      const existingId = existing.id;
+      await cmsRequest(`${collection.endpoint}/${encodeURIComponent(existingId)}`, { method: "DELETE" });
+      return NextResponse.json({ ok: true });
+    }
+    if (req.method === "PUT" && !path[1]) return fail("PUTにはグループIDが必要です。", 400);
     const input = await req.json();
     const payload = cmsGroupPayload(input.group || input, existing);
     const result = existing
-      ? await cmsRequest(`groups/${encodeURIComponent(existing.id)}`, { method: "PATCH", body: JSON.stringify(payload) })
-      : await cmsRequest("groups", { method: "POST", body: JSON.stringify(payload) });
-    return NextResponse.json({ group: cmsGroup({ ...payload, ...result }, existing) });
+      ? await cmsRequest(`${collection.endpoint}/${encodeURIComponent(existing.id)}`, { method: req.method as "PUT" | "PATCH", body: JSON.stringify(payload) })
+      : await cmsRequest(collection.endpoint, { method: "POST", body: JSON.stringify(payload) });
+    const fallbackGroup = existing || (input.group as GroupProfile | undefined);
+    return NextResponse.json({ group: cmsGroup({ ...payload, ...result }, fallbackGroup) });
   }
   if (route === "news" && req.method === "POST") {
     const input = await req.json();
+    const title = String(input.title || "").trim();
     const link = String(input.link || "").trim();
+    if (!title || title.length > 120) return fail("お知らせのタイトルを120文字以内で入力してください。", 422, { title: "タイトルを入力してください。" });
     try { const parsed = new URL(link); if (parsed.protocol !== "https:") throw new Error(); }
     catch { return fail("https:// から始まるリンクを入力してください。", 422, { link: "公開URLを確認してください。" }); }
-    const result = await cmsRequest("news", { method: "POST", body: JSON.stringify({ link }) });
-    return NextResponse.json({ news: result }, { status: 201 });
+    const safeLink = link.replace(/[&<>\"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[character] || character));
+    const payload: Record<string, unknown> = {
+      title,
+      slug: `news-${Date.now().toString(36)}`,
+      overview: title,
+      body: `<p><a href="${safeLink}" target="_blank" rel="noopener noreferrer">${safeLink}</a></p>`,
+      news: link,
+    };
+    const [memberId, categoryId] = await Promise.all([
+      cmsReferenceId("members", member.name),
+      cmsReferenceId("categories", "お知らせ"),
+    ]);
+    payload.member = memberId;
+    payload.category = categoryId;
+    const result = await cmsRequest("articles", { method: "POST", body: JSON.stringify(payload) });
+    if (result?.id) await cmsPublishDraft("articles", String(result.id));
+    return NextResponse.json({ news: { id: result?.id, title, text: title, link, createdAt: result?.publishedAt || new Date().toISOString() } }, { status: 201 });
   }
   if (route === "mine" && req.method === "GET") {
     const [works, articles] = await Promise.all([cmsEntries("works", data), cmsEntries("articles", data)]);
