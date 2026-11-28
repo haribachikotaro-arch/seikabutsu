@@ -2,7 +2,7 @@
 
 import { useClerk, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 const schoolDomain = "@st.kanazawa-it.ac.jp";
 
@@ -16,8 +16,8 @@ export default function AuthenticationSignup() {
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState("");
-  const lock = useRef(false);
-  const pending = fetchStatus === "fetching" || lock.current;
+  const [busy, setBusy] = useState(false);
+  const pending = fetchStatus === "fetching" || busy;
 
   async function register(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,7 +33,7 @@ export default function AuthenticationSignup() {
       return;
     }
 
-    lock.current = true;
+    setBusy(true);
     try {
       if (signUp.status === "complete") await signOut(async () => {});
       const result = await signUp.password({
@@ -47,14 +47,14 @@ export default function AuthenticationSignup() {
     } catch {
       setError("登録情報を確認してください。時間をおいて再試行してください。");
     } finally {
-      lock.current = false;
+      setBusy(false);
     }
   }
 
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    lock.current = true;
+    setBusy(true);
     setError("");
     try {
       const result = await signUp.verifications.verifyEmailCode({
@@ -78,7 +78,7 @@ export default function AuthenticationSignup() {
     } catch {
       setError("確認コードが正しくありません。メールを確認してください。");
     } finally {
-      lock.current = false;
+      setBusy(false);
     }
   }
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
+import ChatWidget from "@/components/chat-widget";
 import "./globals.css";
 export const metadata: Metadata = {
   title: {
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   const body = (
     <html lang="ja">
-      <body>{children}</body>
+      <body>{children}<ChatWidget /></body>
     </html>
   );
   return process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (

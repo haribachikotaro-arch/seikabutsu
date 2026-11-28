@@ -41,7 +41,7 @@ http://127.0.0.1:3000 を開きます。ルートの `index.html` は従来の�
 1. `.env.example` を `.env.local` にコピーし、Clerkの公開鍵・秘密鍵、WorkersのURL、サイトの正確なOriginを設定します。microCMS中継を使う場合、Next.jsには `MICROCMS_WORKER_URL` と `MICROCMS_WORKER_TOKEN` だけを設定し、Content/Management APIキーは設定しません。
 2. Clerk handles email/password registration and email OTP verification. Next.js checks the verified school email domain and secret code before it sends any authenticated request to the Worker.
 3. `npx wrangler d1 create datadreamers` でD1を作成し、`wrangler.jsonc` のdatabase_idを実値に変更します。`npx wrangler d1 execute datadreamers --remote --file worker/schema.sql` でテーブルを作成します。
-4. Set `SITE_ORIGIN`, `MICROCMS_SERVICE`, and `EMBED_ORIGINS` in `wrangler.jsonc`. Do not add `CLERK_ISSUER` or any Clerk setting to the Worker.
+4. Set `SITE_ORIGIN` and `MICROCMS_SERVICE` in `wrangler.jsonc`. `EMBED_ORIGINS` is no longer required because public HTTPS URLs can be embedded without an allowlist. Do not add `CLERK_ISSUER` or any Clerk setting to the Worker.
 5. Clerk authentication is handled only by Next.js. Do not configure Clerk keys, issuer values, or Clerk tokens in the Worker. Set the same random value as `WORKER_SHARED_SECRET` in Next.js and as the Worker Secret `WORKER_SHARED_SECRET`. Store microCMS API keys only as Worker Secrets.
 6. 下記のmicroCMSスキーマを作成します。Content APIのGET・PUT・PATCHとManagement APIの画像アップロードを許可したキーをWorkersだけに設定します。
 7. 最初の管理者は、学校メール確認と参加コードによる登録後、D1の `members` で対象のClerk IDだけを `admin` に更新してください。以後の権限変更は管理画面を利用できます。自分自身の権限変更は拒否します。
@@ -70,13 +70,13 @@ CMS中継Workerは `GET /healthz` で稼働確認できます。Next.jsのサー
 | modifiedAt / firstPublishedAt | テキスト | ISO日時。未公開時のfirstPublishedAtは空文字 |
 | version | 数字 | 楽観的ロック用バージョン |
 
-`articles` と `works` の両方にフィールドID `groups`（セレクトフィールド）を追加し、選択肢を `AI基盤`、`AIプロダクト`、`行政班`、`金融班`、`スポーツ班`、`コンペ班` に設定してください。サイトは選択値を配列で保存します。グループ紹介ページの内容は別途、リスト形式API `groups` に保存します。
+`articles` と `works` の両方にフィールドID `groups`（セレクトフィールド）を追加し、選択肢を `AI基盤`、`AIプロダクト`、`行政班`、`金融班`、`スポーツ班`、`コンペ班` に設定してください。サイトは選択値を保存します。グループ紹介ページの内容は別途、リスト形式API `group` に保存します。
 
-グループ紹介は `AI基盤`、`AIプロダクト`、`行政班`、`金融班`、`スポーツ班`、`コンペ班` の6つです。同じ `groups` APIに次のフィールドも追加します（すべて任意）。`catchphrase`（テキスト）、`slug`（テキスト）、`image`（テキスト。アップロード済み画像URL）、`overview` と `activities`（複数行テキスト）、`members-grade-1` から `members-grade-4`（数値）。CMS上に以前の英語名のコンテンツがある場合は、対応する6グループに紐付けて表示します。投稿スタジオの「グループ紹介を編集」から、説明・画像・学年人数を更新できます。投稿ページのグループ欄もこの6つから選択します。
+グループ紹介は `AI基盤`、`AIプロダクト`、`行政班`、`金融班`、`スポーツ班`、`コンペ班` の6つです。同じ `group` APIに次のフィールドを設定します。`group`、`slug`、`brief-introduction`、`introduction`、`overview`、`activities`、`member`。`member`には学年別人数のJSONを保存します。CMS上に以前の英語名のコンテンツがある場合は、対応する6グループに紐付けて表示します。投稿スタジオの「グループ紹介を編集」から、説明・画像・学年人数を更新できます。投稿ページのグループ欄もこの6つから選択します。
 
 現行の `news` APIは、確認時点でテキストフィールド `link` のみでした。お知らせ投稿ページはこのスキーマに合わせてURLを投稿し、`/news` に一覧表示します。タイトルや本文もサイトから投稿したい場合は、`news` にテキストフィールド `title` とリッチエディタ（または複数行テキスト）`body` を追加し、同じ名前をフォーム/APIへ追加してください。CMSのContent APIキーには `news` の取得・作成権限も付与します。
 
-Workerに設定するContent APIキーは、`articles`・`works` の取得・作成・更新、`groups` の取得・作成・更新、`news` の取得・作成を許可してください。画像アップロードには別途Management APIキーを使います。
+Workerに設定するContent APIキーは、`articles`・`works`・`group` の取得・作成・更新・削除を許可してください。画像アップロードには別途Management APIキーを使います。
 
 **公開状態の実装上の判断:** CMSのネイティブな公開状態とは別に `visibility` とD1の `posts.status` を使用しています。CMS内のデータはサーバーが読み取れる状態で保存し、一般公開APIは両方がpublishedのものだけを返します。CMSキーを第三者に共有すると下書きにもアクセスできるため、必ずWorkers限定にしてください。CMS管理画面での直接編集・公開切替はD1と同期しません。運用上の編集は投稿スタジオを利用してください。
 
