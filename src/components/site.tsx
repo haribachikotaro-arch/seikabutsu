@@ -56,6 +56,34 @@ function Mark() {
     <img className="mark" src="/images/official/icon-removebg.png" alt="" aria-hidden="true" />
   );
 }
+function SocialIcon({ type }: { type: "x" | "youtube" | "form" | "qiita" }) {
+  if (type === "x") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M18.9 2H22l-6.77 7.74L23.2 22h-6.25l-4.9-6.4L6.45 22H3.3l7.24-8.28L2.8 2h6.4l4.43 5.84L18.9 2Zm-1.1 17.9h1.73L8.3 3.98H6.44L17.8 19.9Z" />
+      </svg>
+    );
+  }
+  if (type === "youtube") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M23.5 6.2a3 3 0 0 0-2.1-2.12C19.54 3.6 12 3.6 12 3.6s-7.54 0-9.4.48A3 3 0 0 0 .5 6.2 31.2 31.2 0 0 0 .02 12c0 2.03.16 4.05.48 5.8a3 3 0 0 0 2.1 2.12c1.86.48 9.4.48 9.4.48s7.54 0 9.4-.48a3 3 0 0 0 2.1-2.12c.32-1.75.48-3.77.48-5.8s-.16-4.05-.48-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z" />
+      </svg>
+    );
+  }
+  if (type === "qiita") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4.1 2.5h15.8v19H4.1v-19Zm2.1 2.1v14.8h11.6V4.6H6.2Zm2.1 3.1h4.3a3.1 3.1 0 0 1 3.1 3.1v4.8h-2.1v-4.8c0-.55-.45-1-1-1H8.3V9.8Zm0 5.9h4.1v2.1H8.3v-2.1Z" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v3h16V5H4Zm0 5v9h16v-9H4Zm2 2h5v2H6v-2Zm0 3h8v2H6v-2Z" />
+    </svg>
+  );
+}
 function Cover({
   entry,
   className = "",
@@ -434,6 +462,20 @@ function Workspace({
             <div><Link href="/for-new-dreamers">New Students</Link><Link href="/news">お知らせ</Link><Link href="/contact">お問い合わせ</Link><Link href="/login">メンバーログイン</Link></div>
           </nav>
         </div>
+        <nav className="footer-social" aria-label="Data Dreamers 外部リンク">
+          <a href="https://x.com/projectdd2023" target="_blank" rel="noopener noreferrer" aria-label="X（旧Twitter）">
+            <SocialIcon type="x" /><span className="footer-social-label">X</span>
+          </a>
+          <a href="https://www.youtube.com/@DataDreamers-rs6fy" target="_blank" rel="noopener noreferrer" aria-label="YouTube">
+            <SocialIcon type="youtube" /><span className="footer-social-label">YouTube</span>
+          </a>
+          <a href="https://forms.gle/mkyGNmE4JDkCaBQs8" target="_blank" rel="noopener noreferrer" aria-label="お問い合わせフォーム">
+            <SocialIcon type="form" /><span className="footer-social-label">Form</span>
+          </a>
+          <a href="https://qiita.com/DataDreamers" target="_blank" rel="noopener noreferrer" aria-label="Qiita DataDreamers">
+            <SocialIcon type="qiita" /><span className="footer-social-label">Qiita</span>
+          </a>
+        </nav>
         <div className="footer-bottom">© {new Date().getFullYear()} Data Dreamers. All Rights Reserved.</div>
       </footer></div>
     </>

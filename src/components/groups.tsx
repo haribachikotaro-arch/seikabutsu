@@ -18,63 +18,42 @@ const groupSectionItems = [
 function GroupSideNav({ groupName }: { groupName: string }) {
   const [activeSection, setActiveSection] = useState("overview");
   const activeSectionRef = useRef("overview");
-  const frameRef = useRef<number | null>(null);
 
   useEffect(() => {
     activeSectionRef.current = "overview";
     setActiveSection("overview");
-    let sections: HTMLElement[] = [];
-    let retryTimer: number | null = null;
-
-    const readSections = () => {
-      sections = groupSectionItems
+    const updateActiveSection = () => {
+      const sections = groupSectionItems
         .map(([id]) => document.getElementById(id))
         .filter((section): section is HTMLElement => Boolean(section));
-      return sections.length > 0;
-    };
+      if (!sections.length) return;
 
-    const updateActiveSection = () => {
-      if (frameRef.current !== null) return;
-      frameRef.current = window.requestAnimationFrame(() => {
-        frameRef.current = null;
-        if (!readSections()) {
-          // The detail page can be mounted after this component. Retry once
-          // without making the navigation permanently inactive.
-          if (retryTimer === null) {
-            retryTimer = window.setTimeout(() => {
-              retryTimer = null;
-              updateActiveSection();
-            }, 60);
-          }
-          return;
-        }
-        const marker = window.scrollY + Math.min(240, window.innerHeight * 0.32);
-        let current = sections[0];
-        for (const section of sections) {
-          const top = section.getBoundingClientRect().top + window.scrollY;
-          if (top <= marker) current = section;
-          else break;
-        }
-        if (current.id !== activeSectionRef.current) {
-          activeSectionRef.current = current.id;
-          setActiveSection(current.id);
-        }
+      const scrollTop = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop;
+      const marker = scrollTop + Math.min(240, window.innerHeight * 0.32);
+      let current = sections[0];
+      for (const section of sections) {
+        const top = section.getBoundingClientRect().top + scrollTop;
+        if (top <= marker) current = section;
+        else break;
+      }
+      document.querySelectorAll<HTMLElement>(".group-side-nav a[data-group-section]").forEach((link) => {
+        if (link.dataset.groupSection === current.id) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
       });
+      if (current.id !== activeSectionRef.current) {
+        activeSectionRef.current = current.id;
+        setActiveSection(current.id);
+      }
     };
 
-    readSections();
-    const observer = new IntersectionObserver(updateActiveSection, {
-      rootMargin: "-18% 0px -62% 0px",
-      threshold: [0, 0.2, 0.6],
-    });
-    sections.forEach((section) => observer.observe(section));
-    window.addEventListener("scroll", updateActiveSection, { passive: true });
+    window.addEventListener("scroll", updateActiveSection, { passive: true, capture: true });
+    window.addEventListener("resize", updateActiveSection, { passive: true });
+    const interval = window.setInterval(updateActiveSection, 200);
     updateActiveSection();
     return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", updateActiveSection);
-      if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      window.removeEventListener("scroll", updateActiveSection, true);
+      window.removeEventListener("resize", updateActiveSection);
+      window.clearInterval(interval);
     };
   }, [groupName]);
 
@@ -83,7 +62,7 @@ function GroupSideNav({ groupName }: { groupName: string }) {
       <nav aria-label={`${groupName}のページ内メニュー`}>
         <strong>{groupName}</strong>
         {groupSectionItems.map(([id, label]) => (
-          <a key={id} href={`#${id}`} aria-current={activeSection === id ? "location" : undefined}>
+          <a key={id} href={`#${id}`} data-group-section={id} aria-current={activeSection === id ? "location" : undefined}>
             <span aria-hidden="true">↓</span>
             {label}
           </a>
