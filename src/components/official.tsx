@@ -12,30 +12,41 @@ export default function OfficialPage({page}:{page:string}) {
  const root=useRef<HTMLElement>(null);
  const [activeSection, setActiveSection] = useState('');
  useEffect(() => {
-  const sections = Array.from(root.current?.querySelectorAll<HTMLElement>('.official-section[id]') || []);
-  if (!sections.length) return;
   let frame = 0;
   const update = () => {
    frame = 0;
-   // Keep the current section selected until the next heading reaches the reading line.
-   const readingLine = Math.min(160, window.innerHeight * 0.2);
+   const sections = Array.from(root.current?.querySelectorAll<HTMLElement>('.official-section[id]') || []);
+   if (!sections.length) return;
+   // Match the group pages: the section that has reached the reading line is active.
+   const scrollTop = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop;
+   const readingLine = scrollTop + Math.min(240, window.innerHeight * 0.32);
    let current = sections[0];
    for (const section of sections) {
-    if (section.getBoundingClientRect().top <= readingLine) current = section;
+    const top = section.getBoundingClientRect().top + scrollTop;
+    if (top <= readingLine) current = section;
+    else break;
    }
-   if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) current = sections[sections.length - 1];
-   setActiveSection(current.id);
+   if (scrollTop + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+    current = sections[sections.length - 1];
+   }
+   root.current?.querySelectorAll<HTMLAnchorElement>('[data-official-section]').forEach((link) => {
+    if (link.dataset.officialSection === current.id) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+   });
+   setActiveSection((previous) => previous === current.id ? previous : current.id);
   };
   const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-  const resize = new ResizeObserver(schedule);
-  if (root.current) resize.observe(root.current);
-  window.addEventListener('scroll', schedule, { passive: true });
+  const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+  if (root.current) resize?.observe(root.current);
+  window.addEventListener('scroll', schedule, { passive: true, capture: true });
   window.addEventListener('resize', schedule);
+  const interval = window.setInterval(schedule, 200);
   schedule();
   return () => {
    cancelAnimationFrame(frame);
-   resize.disconnect();
-   window.removeEventListener('scroll', schedule);
+   resize?.disconnect();
+   window.clearInterval(interval);
+   window.removeEventListener('scroll', schedule, true);
    window.removeEventListener('resize', schedule);
   };
  }, [page]);
@@ -45,7 +56,7 @@ export default function OfficialPage({page}:{page:string}) {
  return <article className="official-page" ref={root} key={page}>
  <OfficialHero title={about?'Data Dreamersについて':students?'新入生の方へ':updates?'お知らせ':'お問い合わせ'} subtitle={about?'ABOUT':students?'FOR NEW DREAMERS':updates?'NEWS':'CONTACT'} image={about?'challenge-lab-02.webp':students?'students-working-on-project.jpg':updates?'writing-stationery.jpg':'taking-notes-and-working-on-laptop.jpg'}/>
  <div className={contents.length ? 'official-layout' : undefined}>
- {contents.length > 0 && <aside className="official-sidebar"><nav aria-label="ページ内目次"><p className="official-sidebar-title">{about ? '活動について' : '新入生の方へ'}</p><ul>{contents.map(([id,label]) => <li key={id}><a href={'#'+id} aria-current={activeSection === id ? 'location' : undefined}><span aria-hidden="true">↓</span>{label}</a></li>)}</ul><Link className="official-sidebar-contact" href="/contact">見学・参加のご相談 <span aria-hidden="true">↗</span></Link></nav></aside>}
+ {contents.length > 0 && <aside className="official-sidebar"><nav aria-label="ページ内目次"><p className="official-sidebar-title">{about ? '活動について' : '新入生の方へ'}</p><ul>{contents.map(([id,label]) => <li key={id}><a data-official-section={id} href={'#'+id} aria-current={activeSection === id ? 'location' : undefined}><span aria-hidden="true">↓</span>{label}</a></li>)}</ul><Link className="official-sidebar-contact" href="/contact">見学・参加のご相談 <span aria-hidden="true">↗</span></Link></nav></aside>}
  <div className="official-content">
  {about && <>
  <section className="official-section" id="data-dreamers"><h2>Data Dreamersとは</h2><p>正式名称は「金沢工業大学 夢考房 AI・データサイエンスプロジェクト Data Dreamers」。2023年5月に発足した、夢考房所属の課外活動団体です。AIとデータ分析を学び、社会の課題に取り組む人材を育てています。</p></section>
