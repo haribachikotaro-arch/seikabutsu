@@ -110,9 +110,11 @@ async function rate(env: Env, key: string, max = 30) {
 }
 function assertNextServer(req: Request, env: Env) {
   const authorization = req.headers.get("Authorization");
+  const sharedSecret = env.WORKER_SHARED_SECRET;
   if (
+    !sharedSecret ||
     req.headers.get("X-Next-Server") !== NEXT_SERVER_HEADER ||
-    authorization !== `Bearer ${env.WORKER_SHARED_SECRET}`
+    authorization !== `Bearer ${sharedSecret}`
   )
     throw new ApiError(401, "Next.js server authentication is required.");
 }
