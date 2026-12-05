@@ -1,6 +1,7 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { getAuthConfig, isAuthConfigured, isInviteCodeConfigured } from "@/lib/auth-config";
+import { checkSchoolIdentity, readPortalRole } from "@/lib/authorization";
 import { authFailure, isSameOrigin } from "@/lib/auth-failure";
 import { getClerkSession } from "@/lib/clerk-session";
 import {
@@ -70,12 +71,7 @@ async function verifyInvitation(request: Request) {
   }
 
   const config = getAuthConfig();
-  const email =
-    user.emailAddresses.find((item) => item.id === user.primaryEmailAddressId) ||
-    user.emailAddresses[0];
-  const address = email?.emailAddress || "";
-  const domain = address.toLowerCase().split("@").pop() || "";
-  if (!email || email.verification?.status !== "verified" || !config.domains.includes(domain)) {
+  if (user.banned || !checkSchoolIdentity(user, config.domains).valid) {
     inviteLimiter.recordFailure(userId);
     return denied();
   }
@@ -85,13 +81,11 @@ async function verifyInvitation(request: Request) {
     return denied();
   }
 
-  const role =
-    user.publicMetadata?.role === "admin" || user.publicMetadata?.role === "editor"
-      ? user.publicMetadata.role
-      : null;
+  const role = readPortalRole(user.publicMetadata);
+  if (!role && user.publicMetadata?.role != null) return denied();
   if (!role) {
     await (await clerkClient()).users.updateUserMetadata(userId, {
-      publicMetadata: { ...user.publicMetadata, role: "editor", inviteVerified: true },
+      publicMetadata: { role: "editor", inviteVerified: true },
       privateMetadata: { inviteVerifiedAt: new Date().toISOString() },
     });
   }

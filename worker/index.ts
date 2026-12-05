@@ -123,10 +123,14 @@ async function identity(req: Request, env: Env) {
   const userId = req.headers.get("X-User-Id");
   if (!userId) throw new ApiError(401, "Next.js user authentication is required.");
   const role = req.headers.get("X-User-Role");
+  const memberRole: Member["role"] | null = role === "admin" || role === "editor" ? role : null;
+  const encodedName = req.headers.get("X-User-Name-Encoded");
   return {
     id: userId,
-    name: req.headers.get("X-User-Name") || userId,
-    role: role === "admin" || role === "editor" ? role : null,
+    name: encodedName
+      ? decodeURIComponent(encodedName)
+      : req.headers.get("X-User-Name") || userId,
+    role: memberRole,
     inviteVerified: req.headers.get("X-User-Invite-Verified") === "true",
   };
 }
@@ -370,13 +374,6 @@ async function dispatch(req: Request, env: Env) {
     });
   }
   const user = await identity(req, env);
-  await rate(env, user.id + ":" + parts[0], parts[0] === "join" ? 5 : 30);
-  const member = await env.DB.prepare(
-    "SELECT id,name,role FROM members WHERE id=?",
-  )
-    .bind(user.id)
-    .first<Member>();
-  if (route === "me" && req.method === "GET") return json({ member });
   if (isGroupPart(parts[0]) && req.method === "GET") {
     const groups = await cmsGroups(env);
     if (parts[1]) {
@@ -386,29 +383,20 @@ async function dispatch(req: Request, env: Env) {
     }
     return json({ groups });
   }
-  if (parts[0] === "news" && req.method === "GET") return json({ news: await cmsNews(env) });
-  if (route === "join" && req.method === "POST") {
-    if (member) return json({ member });
-    if (!user.inviteVerified)
-      throw new ApiError(403, "site authorization is required.");
-    await env.DB.prepare(
-      "INSERT INTO members(id,name,role) VALUES(?,?,'editor') ON CONFLICT(id) DO NOTHING",
-    )
-      .bind(user.id, user.name)
-      .run();
-    return json({
-      member: await env.DB.prepare(
-        "SELECT id,name,role FROM members WHERE id=?",
-      )
-        .bind(user.id)
-        .first(),
-    });
+  if (parts[0] === "news" && req.method === "GET") {
+    return json({ news: await cmsNews(env) });
   }
-  if (!member)
-    throw new ApiError(
-      403,
-      "投稿権限がありません。参加コードを確認してください。",
-    );
+  if (!user.role || !user.inviteVerified) {
+    throw new ApiError(403, "投稿権限がありません。参加コードを確認してください。");
+  }
+  const member: Member = { id: user.id, name: user.name, role: user.role };
+  await rate(env, user.id + ":" + parts[0], route === "join" ? 5 : 30);
+  if ((route === "me" && req.method === "GET") || (route === "join" && req.method === "POST"))
+    return json({ member });
+  if ((["admin", "members", "allowlist"].includes(parts[0]) || req.method === "DELETE") &&
+      member.role !== "admin") {
+    throw new ApiError(403, "管理者権限が必要です。");
+  }
   if (isGroupPart(parts[0]) && ["POST", "PATCH"].includes(req.method)) {
     const collection = await cmsGroupsRaw(env);
     const existing = parts[1]
@@ -461,23 +449,10 @@ async function dispatch(req: Request, env: Env) {
   if (route === "admin" && req.method === "GET") {
     return json({
       entries: await listEntries(env, "version>0"),
-      members: (await env.DB.prepare("SELECT id,name,role FROM members").all())
-        .results,
     });
   }
   if (parts[0] === "members" && req.method === "PATCH") {
-    if (parts[1] === member.id)
-      throw new ApiError(403, "この権限は変更できません。");
-    const { role } = (await req.json()) as { role: string };
-    if (!["editor", "admin"].includes(role))
-      throw new ApiError(422, "権限を確認してください。");
-    const result = await env.DB.prepare(
-      "UPDATE members SET role=? WHERE id=? RETURNING id,name,role",
-    )
-      .bind(role, parts[1])
-      .first();
-    if (!result) throw new ApiError(404, "メンバーが見つかりません。");
-    return json({ member: result });
+    throw new ApiError(405, "アカウントの権限はClerkで管理してください。");
   }
   if (route === "media" && req.method === "POST") {
     const form = await req.formData();

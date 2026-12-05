@@ -327,57 +327,60 @@ function Workspace({
         ) : (section === "login" || section === "register") && !demo && !authReady ? (
           <div className="page-loading" aria-busy="true" />
         ) : section === "login" || section === "register" ? (
-          <div className="auth-page">
-            <div className="eyebrow">DataDreamers メンバー専用</div>
-            <h1>
-              {section === "login"
-                ? "制作の続きを、ここから。"
-                : "DataDreamersに参加する"}
-            </h1>
-            <p>記事や作品を投稿し、制作の過程を残しましょう。</p>
-            {demo ? (
-              <>
-                <div className="auth-note">
-                  {localWrite
-                    ? "ローカル動作確認用です。実際のアカウント登録・公開は行いません。"
-                    : "認証サービスの接続準備中です。"}
-                </div>
-                {localWrite && (
-                  <div className="auth-actions">
-                    <p className="hint">管理者ログインはAuthentication_System-mainへ移行中です。</p>
-                    <button className="button primary" onClick={() => void enterAdminDemo()}>管理者として試す</button>
-                  </div>
-                )}
-              </>
-            ) : section === "login" ? (
-              signedIn ? (
-                <div className="auth-note">
-                  すでにログインしています。秘密の暗号を確認するには投稿スタジオへ進んでください。
-                  <p><Link className="button primary" href="/studio">投稿スタジオへ →</Link></p>
-                </div>
-              ) : (
-                <AuthenticationLogin />
-              )
-            ) : signedIn ? (
-              <div className="auth-note">
-                すでにログインしています。投稿スタジオへ進んでください。
-                <p><Link className="button primary" href="/studio">投稿スタジオへ →</Link></p>
-              </div>
-            ) : (
-              <>
+          <div className="member-auth">
+            <div className="member-auth-intro">
+              <div className="eyebrow">DataDreamers メンバー専用</div>
+              <h1>
+                {section === "login"
+                  ? "制作の続きを、ここから。"
+                  : "DataDreamersに参加する"}
+              </h1>
+              <p>記事や作品を投稿し、制作の過程を残しましょう。</p>
+              {section === "register" && !signedIn && !demo && (
                 <ol className="registration-steps">
                   <li>学校メール・パスワードを登録</li>
                   <li>メールの確認コードで本人確認</li>
                   <li>投稿スタジオでログイン時と同じ秘密の暗号を入力</li>
                 </ol>
+              )}
+            </div>
+            <div className="member-auth-panel">
+              {demo ? (
+                <>
+                  <div className="auth-note">
+                    {localWrite
+                      ? "ローカル動作確認用です。実際のアカウント登録・公開は行いません。"
+                      : "認証サービスの接続準備中です。"}
+                  </div>
+                  {localWrite && (
+                    <div className="auth-actions">
+                      <button className="button primary" onClick={() => void enterAdminDemo()}>管理者として試す</button>
+                    </div>
+                  )}
+                </>
+              ) : section === "login" ? (
+                signedIn ? (
+                  <div className="auth-note">
+                    すでにログインしています。秘密の暗号を確認するには投稿スタジオへ進んでください。
+                    <p><Link className="button primary" href="/studio">投稿スタジオへ →</Link></p>
+                  </div>
+                ) : (
+                  <AuthenticationLogin />
+                )
+              ) : signedIn ? (
+                <div className="auth-note">
+                  すでにログインしています。投稿スタジオへ進んでください。
+                  <p><Link className="button primary" href="/studio">投稿スタジオへ →</Link></p>
+                </div>
+              ) : (
                 <AuthenticationSignup />
-              </>
-            )}
-            <p>
-              <Link href={section === "login" ? "/register" : "/login"}>
-                {section === "login" ? "新規登録はこちら" : "ログインへ戻る"} →
-              </Link>
-            </p>
+              )}
+              <p className="member-auth-switch">
+                <Link href={section === "login" ? "/register" : "/login"}>
+                  {section === "login" ? "新規登録はこちら" : "ログインへ戻る"} →
+                </Link>
+              </p>
+            </div>
           </div>
         ) : privatePage ? (
           <>
@@ -389,6 +392,11 @@ function Workspace({
                 request={request}
                 onJoin={setMember}
               />
+            ) : section === "admin" && member.role !== "admin" ? (
+              <section className="auth-page">
+                <h1>管理者権限が必要です</h1>
+                <Link href="/studio">投稿スタジオへ戻る →</Link>
+              </section>
             ) : (
               <>
                 <div className="workspace-nav">
@@ -398,15 +406,14 @@ function Workspace({
                   >
                     投稿スタジオ
                   </Link>
-                  <Link
-                      href="/admin"
-                      aria-current={section === "admin" ? "page" : undefined}
-                    >
+                  {member.role === "admin" && (
+                    <Link href="/admin" aria-current={section === "admin" ? "page" : undefined}>
                       管理画面
                     </Link>
+                  )}
                   <span>
                     {member.name} ·{" "}
-                    投稿者・管理者
+                    {member.role === "admin" ? "管理者" : "編集者"}
                   </span>
                   {demo && (
                     <button
@@ -441,7 +448,9 @@ function Workspace({
                   <Studio
                     member={member}
                     request={request}
-                    admin={true}
+                    key={section + ":" + member.role}
+                    admin={section === "admin"}
+                    demo={demo}
                     refresh={refresh}
                   />
                 )}
@@ -953,15 +962,71 @@ function JoinOrLogin({
     </section>
   );
 }
+function AccountModeration({ request }: { request: RequestFn }) {
+  const [id, setId] = useState("");
+  const [target, setTarget] = useState<{ email: string; banned: boolean } | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function moderate(operation: "preview" | "apply") {
+    const userId = id.trim();
+    if (operation === "apply" && (!target || target.banned ||
+        !window.confirm(`${target.email} のアカウントを利用停止しますか？`))) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await request("admin/moderation", {
+        method: "POST",
+        body: JSON.stringify({ id: userId, operation, confirmedId: operation === "apply" ? userId : undefined }),
+      });
+      if (operation === "preview") setTarget(result);
+      else {
+        setTarget(null);
+        setId("");
+        setMessage("アカウントを利用停止しました。");
+      }
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void moderate("preview"); }}>
+      <h2>編集者アカウントの利用停止</h2>
+      <p>ユーザーIDと権限はClerk DashboardのUsersで確認できます。</p>
+      <label>
+        ClerkのユーザーID
+        <input required value={id} placeholder="user_..." disabled={busy} onChange={(event) => {
+          setId(event.target.value);
+          setTarget(null);
+          setMessage("");
+        }} />
+      </label>
+      <div className="actions">
+        <button type="submit" disabled={busy}>対象を確認</button>
+        {target && !target.banned && (
+          <button type="button" disabled={busy} onClick={() => void moderate("apply")}>利用停止</button>
+        )}
+      </div>
+      {target && <p role="status">{target.email} · {target.banned ? "利用停止済み" : "編集者"}</p>}
+      {message && <p role="status">{message}</p>}
+    </form>
+  );
+}
+
 function Studio({
   member,
   request,
   admin,
+  demo,
   refresh,
 }: {
   member: Member;
   request: RequestFn;
   admin: boolean;
+  demo: boolean;
   refresh: () => Promise<void>;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -1059,8 +1124,8 @@ function Studio({
           {message}
         </p>
       )}
-      {tab === "members" ? (
-        <div className="table-scroll">
+      {admin && tab === "members" ? (
+        demo ? <div className="table-scroll">
           <table>
             <thead>
               <tr>
@@ -1107,7 +1172,7 @@ function Studio({
               ))}
             </tbody>
           </table>
-        </div>
+        </div> : <AccountModeration request={request} />
       ) : (
         <>
           <div className="filter-bar">
@@ -1137,7 +1202,7 @@ function Studio({
           {(["works", "articles"] as Kind[]).map((kind) => (
             <section className="studio-table" key={kind}>
               <h2>
-                {admin ? "すべての" : "自分の"}
+                すべての
                 {kind === "works" ? "成果物" : "記事"}
               </h2>
               <div className="table-scroll">

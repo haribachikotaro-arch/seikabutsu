@@ -13,11 +13,7 @@ import {
   type Entry,
   type Member,
 } from "@/lib/model";
-import { getClerkSession } from "@/lib/clerk-session";
-import {
-  INVITE_SESSION_COOKIE,
-  verifyInviteSessionToken,
-} from "@/lib/invite-session";
+import { getPortalMember } from "@/lib/portal-member";
 export const runtime = "nodejs";
 const microCmsService = process.env.MICROCMS_SERVICE || "nwh72na5um";
 const microCmsKey = process.env.MICROCMS_API_KEY;
@@ -25,69 +21,27 @@ const microCmsWorkerUrl = process.env.MICROCMS_WORKER_URL?.replace(/\/$/, "");
 const microCmsWorkerToken = process.env.MICROCMS_WORKER_TOKEN;
 const workerApiUrl = process.env.WORKER_API_URL?.replace(/\/$/, "");
 
-function requestCookie(req: Request, name: string) {
-  const header = req.headers.get("cookie") || "";
-  for (const part of header.split(";")) {
-    const [key, ...value] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(value.join("="));
-  }
-  return undefined;
+function requiresAdmin(path: string[], method: string) {
+  const [resource] = path;
+  return ["admin", "members", "allowlist"].includes(resource) ||
+    (method === "DELETE" && resource !== "demo-session");
 }
 
-function hasInviteSession(req: Request, sessionId: string) {
-  return verifyInviteSessionToken(
-    requestCookie(req, INVITE_SESSION_COOKIE),
-    sessionId,
-    process.env.CLERK_SECRET_KEY || "",
-  );
-}
-
-async function createWorkerAuthHeaders(req: Request, requireUser: boolean) {
+function createWorkerAuthHeaders(member: Member | null) {
   const sharedSecret = process.env.WORKER_SHARED_SECRET;
   if (!sharedSecret) return { error: "Worker shared secret is not configured." } as const;
   const headers: Record<string, string> = {
     Authorization: "Bearer " + sharedSecret,
     "X-Next-Server": "1",
   };
-  if (!requireUser) return { headers } as const;
-
-  const session = await getClerkSession(req);
-  if (!session) return { error: "Login is required." } as const;
-  const { userId, user } = session;
-  const email = user?.emailAddresses.find((item) => item.id === user.primaryEmailAddressId) || user?.emailAddresses[0];
-  const domain = email?.emailAddress.toLowerCase().split("@").pop() || "";
-  const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAINS || "").split(",").map((item) => item.trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
-  if (!user || email?.verification?.status !== "verified" || !allowedDomains.includes(domain)) return { error: "A verified school email is required." } as const;
-  const role = user.publicMetadata?.role === "admin" ? "admin" : user.publicMetadata?.role === "editor" ? "editor" : "";
-  headers["X-User-Id"] = user.id;
-  headers["X-User-Name"] = [user.firstName, user.lastName].filter(Boolean).join(" ") || email.emailAddress;
-  headers["X-User-Role"] = role;
-  headers["X-User-Invite-Verified"] =
-    user.publicMetadata?.inviteVerified === true || hasInviteSession(req, session.sessionId)
-      ? "true"
-      : "false";
-  return { headers } as const;
-}
-async function clerkMember(req: Request): Promise<Member | null> {
-  if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) return null;
-  try {
-    const session = await getClerkSession(req);
-    if (!session) return null;
-    const { userId, user } = session;
-    const email = user?.emailAddresses.find((item) => item.id === user.primaryEmailAddressId) || user?.emailAddresses[0];
-    const domain = email?.emailAddress.toLowerCase().split("@").pop() || "";
-    const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAINS || "").split(",").map((item) => item.trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
-    if (!user || email?.verification?.status !== "verified" || !allowedDomains.includes(domain)) return null;
-    if (!hasInviteSession(req, session.sessionId)) return null;
-    const role = user.publicMetadata?.role === "admin" ? "admin" : "editor";
-    return {
-      id: user.id,
-      name: [user.firstName, user.lastName].filter(Boolean).join(" ") || email.emailAddress,
-      role,
-    };
-  } catch {
-    return null;
+  if (member) {
+    headers["X-User-Id"] = member.id;
+    headers["X-User-Name-Encoded"] = encodeURIComponent(member.name);
+    if (/^[\x20-\x7e]+$/.test(member.name)) headers["X-User-Name"] = member.name;
+    headers["X-User-Role"] = member.role;
+    headers["X-User-Invite-Verified"] = "true";
   }
+  return { headers } as const;
 }
 type Store = {
   entries: Entry[];
@@ -558,10 +512,10 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
   if (route === "news" && req.method === "GET") {
     return NextResponse.json({ news: await cmsNewsEntries() });
   }
-  const localMember = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? null : session(req, data);
-  const member = localMember || await clerkMember(req);
+  const demo = process.env.NODE_ENV === "development" && !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+  const member = demo ? session(req, data) : await getPortalMember(req);
   if (route === "me" && req.method === "GET") return NextResponse.json({ member });
-  if (route === "demo-session" && !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
+  if (route === "demo-session" && demo) {
     if (req.method === "DELETE") { const res = NextResponse.json({ ok: true }); res.cookies.delete("dd-demo"); return res; }
     if (req.method !== "POST") return fail("Method not allowed", 405);
     const { role } = await req.json();
@@ -572,6 +526,7 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
     return res;
   }
   if (!member) return fail("ログインが必要です。", 401);
+  if (requiresAdmin(path, req.method) && member.role !== "admin") return fail("管理者権限が必要です。", 403);
   if (isGroupRoutePart(path[0]) && ["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
     const collection = await cmsGroupCollection();
     const existing = path[1] ? collection.rows.map((item) => cmsGroup(item)).find((item) => item.id === path[1] || item.slug === path[1]) : undefined;
@@ -634,7 +589,7 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
   }
   if (route === "admin" && req.method === "GET") {
     const [works, articles] = await Promise.all([cmsEntries("works", data), cmsEntries("articles", data)]);
-    return NextResponse.json({ entries: [...works, ...articles], members: data.members, allowlist: data.allowlist || [] });
+    return NextResponse.json({ entries: [...works, ...articles], members: demo ? data.members : [], allowlist: data.allowlist || [] });
   }
   if (route === "allowlist" && req.method === "PATCH") {
     const body = await req.json();
@@ -758,9 +713,14 @@ async function handle(
   if (workerApiUrl) {
     try {
       const upstreamUrl = workerApiUrl;
-       const isPublicRead = path[0] === "public" && req.method === "GET";
-       const authResult = await createWorkerAuthHeaders(req, !isPublicRead);
-      if ("error" in authResult && authResult.error) return fail(authResult.error, 401);
+      const isPublicRead = req.method === "GET" && path[0] === "public";
+      const member = isPublicRead ? null : await getPortalMember(req);
+      if (route === "me" && req.method === "GET") return NextResponse.json({ member });
+      if (!member && !isPublicRead) return fail("ログインが必要です。", 401);
+      if (requiresAdmin(path, req.method) && member?.role !== "admin") return fail("管理者権限が必要です。", 403);
+      if (path[0] === "members") return fail("アカウントの権限はClerkで管理してください。", 405);
+      const authResult = createWorkerAuthHeaders(member);
+      if ("error" in authResult && authResult.error) return fail(authResult.error, 503);
       const contentType = req.headers.get("content-type");
       const upstream = await fetch(
         upstreamUrl + "/api/" + route,
@@ -846,6 +806,7 @@ async function handle(
         "ログインが必要です。セッション切れの場合は再ログインしてください。",
         401,
       );
+    if (requiresAdmin(path, req.method) && member.role !== "admin") return fail("管理者権限が必要です。", 403);
     if (route === "mine" && req.method === "GET")
       return NextResponse.json({
         entries: data.entries,
