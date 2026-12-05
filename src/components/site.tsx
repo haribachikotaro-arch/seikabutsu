@@ -247,7 +247,7 @@ function Workspace({
           >
             成果物
           </Link>
-          <Link aria-current={section === "groups" ? "page" : undefined} href="/groups">グループ</Link>
+          <Link aria-current={section === "group" || section === "groups" ? "page" : undefined} href="/group">グループ</Link>
           <Link
             aria-current={section === "articles" ? "page" : undefined}
             href="/articles"
@@ -305,7 +305,7 @@ function Workspace({
           <div className="page-loading" aria-busy="true" />
         ) : section === "home" ? (
           <Home entries={published} />
-        ) : section === "groups" ? (
+        ) : section === "group" || section === "groups" ? (
           <GroupPages groups={groups} entries={published} path={path[1]} />
         ) : section === "news" ? (
           <NewsPage items={newsItems} />
@@ -424,6 +424,8 @@ function Workspace({
                   <GroupManager request={request} />
                 ) : section === "studio" && path[1] === "new" && path[2] === "news" ? (
                   <NewsEditor request={request} />
+                ) : section === "studio" && path[1] === "edit" && path[2] === "news" ? (
+                  <NewsEditor key={path[3]} request={request} id={path[3]} />
                 ) : path[1] === "new" || path[1] === "edit" ? (
                   <Editor
                     key={path.join("/")}
@@ -457,7 +459,7 @@ function Workspace({
         <div className="footer-top">
           <Link className="brand footer-brand" href="/"><Mark />Data Dreamers</Link>
           <nav className="footer-links" aria-label="フッターナビゲーション">
-            <div><Link href="/about">About</Link><Link href="/about">私たちについて</Link><Link href="/groups">グループ紹介</Link><Link href="/works">成果物</Link></div>
+            <div><Link href="/about">About</Link><Link href="/about">私たちについて</Link><Link href="/group">グループ紹介</Link><Link href="/works">成果物</Link></div>
             <div><Link href="/articles">Activities</Link><Link href="/articles">活動記事</Link><Link href="/studio">投稿スタジオ</Link></div>
             <div><Link href="/for-new-dreamers">New Students</Link><Link href="/news">お知らせ</Link><Link href="/contact">お問い合わせ</Link><Link href="/login">メンバーログイン</Link></div>
           </nav>
@@ -963,6 +965,7 @@ function Studio({
   refresh: () => Promise<void>;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [newsItems, setNewsItems] = useState<Record<string, any>[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
@@ -971,10 +974,11 @@ function Studio({
   const [tab, setTab] = useState("posts");
   const load = useCallback(
     () =>
-      request(admin ? "admin" : "mine")
-        .then((d) => {
+      Promise.all([request(admin ? "admin" : "mine"), request("news")])
+        .then(([d, news]) => {
           setEntries(d.entries);
           setMembers(d.members || []);
+          setNewsItems(news.news || []);
         })
         .catch((e) => setMessage(e.message)),
     [request, admin],
@@ -1210,6 +1214,25 @@ function Studio({
               </div>
             </section>
           ))}
+          <section className="studio-table">
+            <h2>お知らせ</h2>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>タイトル</th><th>リンク</th><th>公開日</th><th>操作</th></tr></thead>
+                <tbody>
+                  {newsItems.filter((item) => String(item.title || "").includes(query)).map((item) => (
+                    <tr key={`news-${item.id}`}>
+                      <td>{item.title}</td>
+                      <td><a href={item.link} target="_blank" rel="noopener noreferrer">リンクを開く ↗</a></td>
+                      <td>{date(item.createdAt)}</td>
+                      <td>{item.id && <Link href={`/studio/edit/news/${item.id}`}>編集 ↗</Link>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!newsItems.some((item) => String(item.title || "").includes(query)) && <p className="empty">お知らせはありません。</p>}
+            </div>
+          </section>
         </>
       )}
     </>

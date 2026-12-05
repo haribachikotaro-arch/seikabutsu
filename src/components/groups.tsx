@@ -75,7 +75,7 @@ function GroupSideNav({ groupName }: { groupName: string }) {
 export function GroupPages({ groups, entries, path }: { groups: GroupProfile[]; entries: Entry[]; path?: string }) {
   const group = groups.find((item) => item.slug === path || item.id === path);
   if (!path) return <GroupDirectory groups={groups} />;
-  if (!group) return <div className="empty"><h1>グループが見つかりません</h1><Link href="/groups">グループ一覧へ →</Link></div>;
+  if (!group) return <div className="empty"><h1>グループが見つかりません</h1><Link href="/group">グループ一覧へ →</Link></div>;
   const related = entries.filter((entry) => entry.groupName === group.name);
   const works = related.filter((entry) => entry.kind === "works");
   const articles = related.filter((entry) => entry.kind === "articles");
@@ -84,7 +84,7 @@ export function GroupPages({ groups, entries, path }: { groups: GroupProfile[]; 
     <div className="group-detail-grid">
       <GroupSideNav groupName={group.name} />
       <div className="group-detail-main">
-        <div className="group-breadcrumb"><Link href="/groups">グループ一覧</Link><span>/</span>{group.name}</div>
+        <div className="group-breadcrumb"><Link href="/group">グループ一覧</Link><span>/</span>{group.name}</div>
         <header className="group-hero"><img src={group.image || "/images/official/skill.png"} alt={group.name} /><div><span className="eyebrow">DATADREAMERS GROUP</span><h1>{group.name}</h1><p>{group.catchphrase}</p></div></header>
         <section id="overview" className="group-section"><h2>グループ概要</h2><p>{group.overview}</p></section>
         <section id="activities" className="group-section"><h2>現在の活動</h2><p>{group.activities}</p></section>
@@ -99,7 +99,7 @@ export function GroupPages({ groups, entries, path }: { groups: GroupProfile[]; 
 
 function GroupDirectory({ groups }: { groups: GroupProfile[] }) {
   return <section className="groups-directory"><div className="group-directory-intro"><span className="eyebrow">OUR GROUPS</span><h1>グループ紹介</h1><p>関心のあるテーマから、DataDreamersの活動を見つけてください。</p></div>
-    <div className="group-directory-grid">{groups.map((group) => <Link className="group-directory-card" key={group.slug} href={`/groups/${group.slug}`}><div className="group-card-image"><img src={group.image || "/images/official/skill.png"} alt="" loading="lazy" /><span>↗</span></div><div><h2>{group.name}</h2><p>{group.catchphrase}</p></div></Link>)}</div>
+    <div className="group-directory-grid">{groups.map((group) => <Link className="group-directory-card" key={group.slug} href={`/group/${group.slug}`}><div className="group-card-image"><img src={group.image || "/images/official/skill.png"} alt="" loading="lazy" /><span>↗</span></div><div><h2>{group.name}</h2><p>{group.catchphrase}</p></div></Link>)}</div>
   </section>;
 }
 
@@ -164,20 +164,38 @@ export function NewsPage({ items }: { items: Record<string, any>[] }) {
   return <section className="cms-news-page"><span className="eyebrow">NEWS</span><h1>お知らせ</h1><p>DataDreamersからのお知らせです。</p>{news.length ? <div>{news.map((item) => <a className="official-news" key={item.key} href={item.link} target="_blank" rel="noopener noreferrer"><span>{item.createdAt ? new Date(item.createdAt).toLocaleDateString("ja-JP") : ""}</span><strong>{item.text}</strong><span>↗</span></a>)}</div> : <p className="empty">現在、お知らせはありません。</p>}</section>;
 }
 
-export function NewsEditor({ request }: { request: RequestFn }) {
+export function NewsEditor({ request, id }: { request: RequestFn; id?: string }) {
   const [title, setTitle] = useState("");
   const [link, setLink] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!id) return;
+    void request(`articles/${id}`)
+      .then((data) => {
+        setTitle(data.entry?.title || "");
+        setLink(data.entry?.news || "");
+      })
+      .catch((error) => setMessage((error as Error).message));
+  }, [id, request]);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
     setMessage("");
     try {
-      await request("news", { method: "POST", body: JSON.stringify({ title, link }) });
-      setTitle("");
-      setLink("");
-      setMessage("お知らせを投稿しました。");
+      if (id) {
+        await request(`news/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ title, link }),
+        });
+      } else {
+        await request("news", { method: "POST", body: JSON.stringify({ title, link }) });
+      }
+      if (!id) {
+        setTitle("");
+        setLink("");
+      }
+      setMessage(id ? "お知らせを更新しました。" : "お知らせを投稿しました。");
     } catch (error) {
       setMessage((error as Error).message);
     } finally {
@@ -185,10 +203,13 @@ export function NewsEditor({ request }: { request: RequestFn }) {
     }
   }
   return <form className="news-editor" onSubmit={(event) => void submit(event)}>
-    <div className="studio-heading"><div><div className="eyebrow">NEWS</div><h1>お知らせを投稿</h1></div></div>
+    <div className="studio-heading"><div><div className="eyebrow">NEWS</div><h1>お知らせを{id ? "編集" : "投稿"}</h1></div></div>
     <label className="field"><span>お知らせのタイトル</span><input type="text" required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="お知らせのタイトル" /></label>
     <label className="field"><span>お知らせのリンク</span><input type="url" required value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://example.com/news" /></label>
     {message && <p className="notice" role="status">{message}</p>}
-    <button className="button primary" disabled={busy}>{busy ? "投稿中…" : "お知らせを投稿"}</button>
+    <button className="button primary" disabled={busy || !title.trim() || !link.trim()}>{busy ? "保存中…" : id ? "お知らせを更新" : "お知らせを投稿"}</button>
   </form>;
+
+
+
 }

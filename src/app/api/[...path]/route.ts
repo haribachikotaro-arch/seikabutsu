@@ -207,7 +207,7 @@ function parseGroupMemberCounts(raw: Record<string, any>, fallback?: GroupProfil
     }
     return fallback?.membersByGrade[index] || 0;
   };
-  return [0, 1, 2, 3].map(read);
+  return [0, 1, 2, 3, 4, 5].map(read);
 }
 
 function cmsGroup(raw: Record<string, any>, fallback?: GroupProfile): GroupProfile {
@@ -249,8 +249,8 @@ async function cmsGroups(): Promise<GroupProfile[]> {
 function cmsGroupPayload(input: Record<string, unknown>, fallback?: GroupProfile) {
   const name = String(input.name ?? input.group ?? fallback?.name ?? "").trim();
   if (!name || name.length > 80) throw new Error("グループ名を80文字以内で入力してください。");
-  const members = Array.isArray(input.membersByGrade) ? input.membersByGrade : fallback?.membersByGrade || [0, 0, 0, 0];
-  const counts = [0, 1, 2, 3].map((index) => Number(members[index] || 0));
+  const members = Array.isArray(input.membersByGrade) ? input.membersByGrade : fallback?.membersByGrade || [0, 0, 0, 0, 0, 0];
+  const counts = [0, 1, 2, 3, 4, 5].map((index) => Number(members[index] || 0));
   if (counts.some((count) => !Number.isInteger(count) || count < 0 || count > 999)) throw new Error("学年別人数は0〜999の整数で入力してください。");
   const image = String(input.image ?? fallback?.image ?? "").trim();
   if (image && !/^https:\/\//i.test(image) && !image.startsWith("/")) throw new Error("画像URLを確認してください。");
@@ -258,7 +258,7 @@ function cmsGroupPayload(input: Record<string, unknown>, fallback?: GroupProfile
   const catchphrase = String(input.catchphrase ?? fallback?.catchphrase ?? "").slice(0, 160);
   const overview = String(input.overview ?? fallback?.overview ?? "").slice(0, 10000);
   const activities = String(input.activities ?? fallback?.activities ?? "").slice(0, 10000);
-  const member = JSON.stringify({ grade1: counts[0], grade2: counts[1], grade3: counts[2], grade4: counts[3] });
+  const member = JSON.stringify({ grade1: counts[0], grade2: counts[1], grade3: counts[2], grade4: counts[3], grade5: counts[4], grade6: counts[5] });
   const payload: Record<string, unknown> = {
     // microCMS select fields are represented as an array in the Content API.
     // The retry below keeps compatibility with installations where `group`
@@ -315,6 +315,7 @@ function cmsEntry(raw: Record<string, any>, kind: "works" | "articles", member: 
     authorName: (typeof raw.member === "object" ? raw.member?.name : null) || member?.name || (typeof raw.member === "string" ? raw.member : null) || "DataDreamers",
     clerkUserId: member?.id || raw.siteAuthorId || "microcms",
     category: (typeof raw.category === "string" ? raw.category : raw.category?.name) || (kind === "works" ? "Webアプリ" : "活動記録"),
+    news: cmsText(raw.news),
     groupName: canonicalGroupName(Array.isArray(raw.groups) ? String(raw.groups[0] || "") : Array.isArray(raw.group) ? String(raw.group[0] || "") : (typeof raw.groups === "object" ? raw.groups?.name : typeof raw.group === "object" ? raw.group?.name : String(raw.groups || raw.group || ""))),
     techStack: typeof raw.technology === "string" ? raw.technology.split(/[,、]/).map((x: string) => x.trim()).filter(Boolean) : [],
     appUrl: raw["public-url"] || "",
@@ -379,6 +380,7 @@ async function cmsPayload(entry: Entry, clearEmptyGroup = false) {
   ]);
   payload.member = memberId;
   payload.category = categoryId;
+  if (entry.news?.trim()) payload.news = entry.news.trim();
   if (entry.groupName?.trim()) {
     // Keep the field ID aligned with the current schema.  cmsRequest has a
     // compatibility fallback for installations where the field has not been
@@ -589,20 +591,32 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
     const fallbackGroup = existing || (input.group as GroupProfile | undefined);
     return NextResponse.json({ group: cmsGroup({ ...payload, ...result }, fallbackGroup) });
   }
-  if (route === "news" && req.method === "POST") {
+  if ((route === "news" && req.method === "POST") ||
+      (path[0] === "news" && path.length === 2 && req.method === "PATCH")) {
     const input = await req.json();
     const title = String(input.title || "").trim();
     const link = String(input.link || "").trim();
     if (!title || title.length > 120) return fail("お知らせのタイトルを120文字以内で入力してください。", 422, { title: "タイトルを入力してください。" });
     try { const parsed = new URL(link); if (parsed.protocol !== "https:") throw new Error(); }
     catch { return fail("https:// から始まるリンクを入力してください。", 422, { link: "公開URLを確認してください。" }); }
-    const safeLink = link.replace(/[&<>\"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[character] || character));
+    if (req.method === "PATCH") {
+      if (!path[1]) return fail("お知らせIDが必要です。", 400);
+      const endpoint = `articles/${encodeURIComponent(path[1])}`;
+      const raw = await cmsRequest(endpoint);
+      if (!cmsText(raw.news).trim()) return fail("お知らせが見つかりません。", 404);
+      const existing = cmsEntry(raw, "articles", data.cmsAuthors?.[path[1]] || null);
+      if (!editable(existing, member)) return fail("編集権限がありません。", 403);
+      await cmsRequest(endpoint, {
+        method: "PATCH",
+        body: JSON.stringify({ title, news: link }),
+      });
+      return NextResponse.json({ ok: true });
+    }
     const payload: Record<string, unknown> = {
       title,
       slug: `news-${Date.now().toString(36)}`,
-      overview: title,
-      body: `<p><a href="${safeLink}" target="_blank" rel="noopener noreferrer">${safeLink}</a></p>`,
       news: link,
+      groups: "\u304a\u77e5\u3089\u305b",
     };
     const [memberId, categoryId] = await Promise.all([
       cmsReferenceId("members", member.name),

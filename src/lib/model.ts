@@ -13,6 +13,7 @@ export type Entry = {
   clerkUserId: string;
   category: string;
   groupName?: string;
+  news?: string;
   techStack: string[];
   appUrl: string;
   repositoryUrl: string;
@@ -40,6 +41,7 @@ export const emptyEntry = (kind: Kind): Entry => ({
   clerkUserId: "",
   category: kind === "works" ? "Webアプリ" : "活動記録",
   groupName: "",
+  news: "",
   techStack: [],
   appUrl: "",
   repositoryUrl: "",
