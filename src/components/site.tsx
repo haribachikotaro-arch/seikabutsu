@@ -4,23 +4,15 @@ import OfficialPage, { OfficialIntro } from "./official";
 import { GroupManager, GroupPages, NewsEditor, NewsPage } from "./groups";
 import AuthenticationLogin from "./authentication-login";
 import AuthenticationSignup from "./authentication-signup";
+import EntryEditor from "./entry-editor";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { SignIn, useAuth, UserButton } from "@clerk/nextjs";
 import ReactMarkdown from "react-markdown";
-import { marked } from "marked";
 import sanitizeHtml from "sanitize-html";
 import { seed } from "@/lib/seed";
 import { GROUP_SEEDS, type GroupProfile } from "@/lib/group-data";
-import {
-  type Entry,
-  type Member,
-  type Kind,
-  emptyEntry,
-  validateEntry,
-  imageError,
-  publicUrl,
-} from "@/lib/model";
+import { type Entry, type Member, type Kind, publicUrl } from "@/lib/model";
 type RequestFn = (path: string, options?: RequestInit) => Promise<any>;
 const date = (s: string) =>
   s
@@ -42,8 +34,37 @@ function RichBody({ content }: { content: string }) {
   if (!/<(p|h[1-5]|figure|img|ul|ol|blockquote|strong|em|br)\b/i.test(content))
     return <ReactMarkdown>{content}</ReactMarkdown>;
   const html = sanitizeHtml(content, {
-    allowedTags: ["h1", "h2", "h3", "h4", "h5", "p", "br", "strong", "b", "em", "i", "u", "s", "ul", "ol", "li", "a", "blockquote", "pre", "code", "figure", "img", "figcaption", "hr"],
-    allowedAttributes: { a: ["href", "target", "rel"], img: ["src", "alt", "width", "height"], figure: ["style"] },
+    allowedTags: [
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5",
+      "p",
+      "br",
+      "strong",
+      "b",
+      "em",
+      "i",
+      "u",
+      "s",
+      "ul",
+      "ol",
+      "li",
+      "a",
+      "blockquote",
+      "pre",
+      "code",
+      "figure",
+      "img",
+      "figcaption",
+      "hr",
+    ],
+    allowedAttributes: {
+      a: ["href", "target", "rel"],
+      img: ["src", "alt", "width", "height"],
+      figure: ["style"],
+    },
     allowedStyles: { figure: { textAlign: [/^(left|center|right)$/] } },
     allowedSchemes: ["https", "http", "mailto"],
     allowedSchemesByTag: { img: ["https"] },
@@ -53,7 +74,12 @@ function RichBody({ content }: { content: string }) {
 }
 function Mark() {
   return (
-    <img className="mark" src="/images/official/icon-removebg.png" alt="" aria-hidden="true" />
+    <img
+      className="mark"
+      src="/images/official/icon-removebg.png"
+      alt=""
+      aria-hidden="true"
+    />
   );
 }
 function SocialIcon({ type }: { type: "x" | "youtube" | "form" | "qiita" }) {
@@ -144,33 +170,30 @@ function Workspace({
   const [memberLoading, setMemberLoading] = useState(!demo);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!demo);
-  const request: RequestFn = useCallback(
-    async (url, options = {}) => {
-      const res = await fetch("/api/" + url, {
-        ...options,
-        headers: {
-          ...(options.body instanceof FormData
-            ? {}
-            : { "Content-Type": "application/json" }),
-          ...options.headers,
-        },
-      });
-      const data = await res.json();
-      if (!res.ok)
-        throw Object.assign(
-          new Error(
-            data.message ||
-              (data.error === "authentication_failed"
-                ? "ログイン状態または秘密の暗号を確認してください。"
-                : data.error) ||
-              "通信に失敗しました。時間をおいて再試行してください。",
-          ),
-          { fields: data.fields, status: res.status },
-        );
-      return data;
-    },
-    [],
-  );
+  const request: RequestFn = useCallback(async (url, options = {}) => {
+    const res = await fetch("/api/" + url, {
+      ...options,
+      headers: {
+        ...(options.body instanceof FormData
+          ? {}
+          : { "Content-Type": "application/json" }),
+        ...options.headers,
+      },
+    });
+    const data = await res.json();
+    if (!res.ok)
+      throw Object.assign(
+        new Error(
+          data.message ||
+            (data.error === "authentication_failed"
+              ? "ログイン状態または秘密の暗号を確認してください。"
+              : data.error) ||
+            "通信に失敗しました。時間をおいて再試行してください。",
+        ),
+        { fields: data.fields, status: res.status },
+      );
+    return data;
+  }, []);
   const refresh = useCallback(async () => {
     try {
       const result = await request("public");
@@ -223,70 +246,89 @@ function Workspace({
   const published = entries.filter((e) => e.status === "published");
   async function enterAdminDemo() {
     try {
-      const result = await request("demo-session", { method: "POST", body: JSON.stringify({ role: "admin" }) });
+      const result = await request("demo-session", {
+        method: "POST",
+        body: JSON.stringify({ role: "admin" }),
+      });
       setMember(result.member);
       router.push("/admin");
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }
   return (
     <>
       <a className="skip" href="#main">
         本文へ移動
       </a>
-      <div className="site-header"><header className="header wrap">
-        <Link className="brand" href="/" aria-label="DataDreamers トップページ">
-          <Mark />
-          <span>
-            DataDreamers<small>学生の制作と、活動の記録</small>
-          </span>
-        </Link>
-        <nav aria-label="メインナビゲーション">
+      <div className="site-header">
+        <header className="header wrap">
           <Link
-            aria-current={section === "works" ? "page" : undefined}
-            href="/works"
+            className="brand"
+            href="/"
+            aria-label="DataDreamers トップページ"
           >
-            成果物
+            <Mark />
+            <span>
+              DataDreamers<small>学生の制作と、活動の記録</small>
+            </span>
           </Link>
-          <Link aria-current={section === "group" || section === "groups" ? "page" : undefined} href="/group">グループ</Link>
+          <nav aria-label="メインナビゲーション">
+            <Link
+              aria-current={section === "works" ? "page" : undefined}
+              href="/works"
+            >
+              成果物
+            </Link>
+            <Link
+              aria-current={
+                section === "group" || section === "groups" ? "page" : undefined
+              }
+              href="/group"
+            >
+              グループ
+            </Link>
+            <Link
+              aria-current={section === "articles" ? "page" : undefined}
+              href="/articles"
+            >
+              活動記事
+            </Link>
+            <Link
+              aria-current={section === "about" ? "page" : undefined}
+              href="/about"
+            >
+              私たちについて
+            </Link>
+            <Link
+              href="/for-new-dreamers"
+              aria-current={section === "for-new-dreamers" ? "page" : undefined}
+            >
+              新入生の方へ
+            </Link>
+            <Link
+              href="/news"
+              aria-current={section === "news" ? "page" : undefined}
+            >
+              お知らせ
+            </Link>
+            <Link
+              href="/contact"
+              aria-current={section === "contact" ? "page" : undefined}
+            >
+              お問い合わせ
+            </Link>
+          </nav>
           <Link
-            aria-current={section === "articles" ? "page" : undefined}
-            href="/articles"
+            className="studio-link"
+            href={!portalReady ? "/studio" : member ? "/studio" : "/login"}
           >
-            活動記事
+            {!portalReady || member ? "投稿スタジオ" : "メンバーログイン"}{" "}
+            <span>↗</span>
           </Link>
-          <Link
-            aria-current={section === "about" ? "page" : undefined}
-            href="/about"
-          >
-            私たちについて
-          </Link>
-          <Link
-            href="/for-new-dreamers"
-            aria-current={section === "for-new-dreamers" ? "page" : undefined}
-          >
-            新入生の方へ
-          </Link>
-          <Link
-            href="/news"
-            aria-current={section === "news" ? "page" : undefined}
-          >
-            お知らせ
-          </Link>
-          <Link
-            href="/contact"
-            aria-current={section === "contact" ? "page" : undefined}
-          >
-            お問い合わせ
-          </Link>
-        </nav>
-        <Link
-          className="studio-link"
-          href={!portalReady ? "/studio" : member ? "/studio" : "/login"}
-        >
-          {!portalReady || member ? "投稿スタジオ" : "メンバーログイン"} <span>↗</span>
-        </Link>
-        {!demo && authReady && signedIn && <UserButton />}
-      </header></div>
+          {!demo && authReady && signedIn && <UserButton />}
+        </header>
+      </div>
       <main id="main" className={"wrap " + (privatePage ? "workspace" : "")}>
         {demo && (
           <div className="sample-note">
@@ -324,7 +366,9 @@ function Workspace({
               entries={published.filter((e) => e.kind === section)}
             />
           )
-        ) : (section === "login" || section === "register") && !demo && !authReady ? (
+        ) : (section === "login" || section === "register") &&
+          !demo &&
+          !authReady ? (
           <div className="page-loading" aria-busy="true" />
         ) : section === "login" || section === "register" ? (
           <div className="member-auth">
@@ -354,7 +398,12 @@ function Workspace({
                   </div>
                   {localWrite && (
                     <div className="auth-actions">
-                      <button className="button primary" onClick={() => void enterAdminDemo()}>管理者として試す</button>
+                      <button
+                        className="button primary"
+                        onClick={() => void enterAdminDemo()}
+                      >
+                        管理者として試す
+                      </button>
                     </div>
                   )}
                 </>
@@ -362,7 +411,11 @@ function Workspace({
                 signedIn ? (
                   <div className="auth-note">
                     すでにログインしています。秘密の暗号を確認するには投稿スタジオへ進んでください。
-                    <p><Link className="button primary" href="/studio">投稿スタジオへ →</Link></p>
+                    <p>
+                      <Link className="button primary" href="/studio">
+                        投稿スタジオへ →
+                      </Link>
+                    </p>
                   </div>
                 ) : (
                   <AuthenticationLogin />
@@ -370,14 +423,19 @@ function Workspace({
               ) : signedIn ? (
                 <div className="auth-note">
                   すでにログインしています。投稿スタジオへ進んでください。
-                  <p><Link className="button primary" href="/studio">投稿スタジオへ →</Link></p>
+                  <p>
+                    <Link className="button primary" href="/studio">
+                      投稿スタジオへ →
+                    </Link>
+                  </p>
                 </div>
               ) : (
                 <AuthenticationSignup />
               )}
               <p className="member-auth-switch">
                 <Link href={section === "login" ? "/register" : "/login"}>
-                  {section === "login" ? "新規登録はこちら" : "ログインへ戻る"} →
+                  {section === "login" ? "新規登録はこちら" : "ログインへ戻る"}{" "}
+                  →
                 </Link>
               </p>
             </div>
@@ -407,7 +465,10 @@ function Workspace({
                     投稿スタジオ
                   </Link>
                   {member.role === "admin" && (
-                    <Link href="/admin" aria-current={section === "admin" ? "page" : undefined}>
+                    <Link
+                      href="/admin"
+                      aria-current={section === "admin" ? "page" : undefined}
+                    >
                       管理画面
                     </Link>
                   )}
@@ -427,14 +488,19 @@ function Workspace({
                     </button>
                   )}
                 </div>
-                { section === "studio" && path[1] === "groups" ? (
+                {section === "studio" && path[1] === "groups" ? (
                   <GroupManager request={request} />
-                ) : section === "studio" && path[1] === "new" && path[2] === "news" ? (
+                ) : section === "studio" &&
+                  path[1] === "new" &&
+                  path[2] === "news" ? (
                   <NewsEditor request={request} />
-                ) : section === "studio" && path[1] === "edit" && path[2] === "news" ? (
+                ) : section === "studio" &&
+                  path[1] === "edit" &&
+                  path[2] === "news" ? (
                   <NewsEditor key={path[3]} request={request} id={path[3]} />
                 ) : path[1] === "new" || path[1] === "edit" ? (
-                  <Editor
+                  <EntryEditor
+                    renderPreview={(entry) => <Detail entry={entry} preview />}
                     key={path.join("/")}
                     kind={path[2] === "articles" ? "articles" : "works"}
                     id={path[1] === "edit" ? path[3] : undefined}
@@ -464,31 +530,76 @@ function Workspace({
           </div>
         )}
       </main>
-      <div className="site-footer"><footer className="footer wrap">
-        <div className="footer-top">
-          <Link className="brand footer-brand" href="/"><Mark />Data Dreamers</Link>
-          <nav className="footer-links" aria-label="フッターナビゲーション">
-            <div><Link href="/about">About</Link><Link href="/about">私たちについて</Link><Link href="/group">グループ紹介</Link><Link href="/works">成果物</Link></div>
-            <div><Link href="/articles">Activities</Link><Link href="/articles">活動記事</Link><Link href="/studio">投稿スタジオ</Link></div>
-            <div><Link href="/for-new-dreamers">New Students</Link><Link href="/news">お知らせ</Link><Link href="/contact">お問い合わせ</Link><Link href="/login">メンバーログイン</Link></div>
+      <div className="site-footer">
+        <footer className="footer wrap">
+          <div className="footer-top">
+            <Link className="brand footer-brand" href="/">
+              <Mark />
+              Data Dreamers
+            </Link>
+            <nav className="footer-links" aria-label="フッターナビゲーション">
+              <div>
+                <Link href="/about">About</Link>
+                <Link href="/about">私たちについて</Link>
+                <Link href="/group">グループ紹介</Link>
+                <Link href="/works">成果物</Link>
+              </div>
+              <div>
+                <Link href="/articles">Activities</Link>
+                <Link href="/articles">活動記事</Link>
+                <Link href="/studio">投稿スタジオ</Link>
+              </div>
+              <div>
+                <Link href="/for-new-dreamers">New Students</Link>
+                <Link href="/news">お知らせ</Link>
+                <Link href="/contact">お問い合わせ</Link>
+                <Link href="/login">メンバーログイン</Link>
+              </div>
+            </nav>
+          </div>
+          <nav className="footer-social" aria-label="Data Dreamers 外部リンク">
+            <a
+              href="https://x.com/projectdd2023"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="X（旧Twitter）"
+            >
+              <SocialIcon type="x" />
+              <span className="footer-social-label">X</span>
+            </a>
+            <a
+              href="https://www.youtube.com/@DataDreamers-rs6fy"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="YouTube"
+            >
+              <SocialIcon type="youtube" />
+              <span className="footer-social-label">YouTube</span>
+            </a>
+            <a
+              href="https://forms.gle/mkyGNmE4JDkCaBQs8"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="お問い合わせフォーム"
+            >
+              <SocialIcon type="form" />
+              <span className="footer-social-label">Form</span>
+            </a>
+            <a
+              href="https://qiita.com/DataDreamers"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Qiita DataDreamers"
+            >
+              <SocialIcon type="qiita" />
+              <span className="footer-social-label">Qiita</span>
+            </a>
           </nav>
-        </div>
-        <nav className="footer-social" aria-label="Data Dreamers 外部リンク">
-          <a href="https://x.com/projectdd2023" target="_blank" rel="noopener noreferrer" aria-label="X（旧Twitter）">
-            <SocialIcon type="x" /><span className="footer-social-label">X</span>
-          </a>
-          <a href="https://www.youtube.com/@DataDreamers-rs6fy" target="_blank" rel="noopener noreferrer" aria-label="YouTube">
-            <SocialIcon type="youtube" /><span className="footer-social-label">YouTube</span>
-          </a>
-          <a href="https://forms.gle/mkyGNmE4JDkCaBQs8" target="_blank" rel="noopener noreferrer" aria-label="お問い合わせフォーム">
-            <SocialIcon type="form" /><span className="footer-social-label">Form</span>
-          </a>
-          <a href="https://qiita.com/DataDreamers" target="_blank" rel="noopener noreferrer" aria-label="Qiita DataDreamers">
-            <SocialIcon type="qiita" /><span className="footer-social-label">Qiita</span>
-          </a>
-        </nav>
-        <div className="footer-bottom">© {new Date().getFullYear()} Data Dreamers. All Rights Reserved.</div>
-      </footer></div>
+          <div className="footer-bottom">
+            © {new Date().getFullYear()} Data Dreamers. All Rights Reserved.
+          </div>
+        </footer>
+      </div>
     </>
   );
 }
@@ -847,9 +958,33 @@ function Launch({ entry: e }: { entry: Entry }) {
       {active && (
         <>
           <div className="embed-controls" aria-label="起動画面の表示設定">
-            <label className="embed-slider">表示領域 <input type="range" min="360" max="1200" step="10" value={frameHeight} onChange={event=>setFrameHeight(Number(event.target.value))} aria-label="表示領域の高さ"/><output>{frameHeight}px</output></label>
+            <label className="embed-slider">
+              表示領域{" "}
+              <input
+                type="range"
+                min="360"
+                max="1200"
+                step="10"
+                value={frameHeight}
+                onChange={(event) => setFrameHeight(Number(event.target.value))}
+                aria-label="表示領域の高さ"
+              />
+              <output>{frameHeight}px</output>
+            </label>
             <span className="embed-divider" aria-hidden="true" />
-            <label className="embed-slider">拡大率 <input type="range" min="50" max="150" step="1" value={frameZoom} onChange={event=>setFrameZoom(Number(event.target.value))} aria-label="ゲーム画面の拡大率"/><output>{frameZoom}%</output></label>
+            <label className="embed-slider">
+              拡大率{" "}
+              <input
+                type="range"
+                min="50"
+                max="150"
+                step="1"
+                value={frameZoom}
+                onChange={(event) => setFrameZoom(Number(event.target.value))}
+                aria-label="ゲーム画面の拡大率"
+              />
+              <output>{frameZoom}%</output>
+            </label>
             <button
               type="button"
               className="fullscreen-button"
@@ -871,12 +1006,19 @@ function Launch({ entry: e }: { entry: Entry }) {
           <iframe
             src={e.appUrl}
             title={e.title + "の実行画面"}
-            sandbox={canEmbed(e)
-              ? "allow-scripts allow-forms allow-popups allow-downloads allow-same-origin"
-              : "allow-scripts allow-forms allow-popups"}
+            sandbox={
+              canEmbed(e)
+                ? "allow-scripts allow-forms allow-popups allow-downloads allow-same-origin"
+                : "allow-scripts allow-forms allow-popups"
+            }
             allowFullScreen
             referrerPolicy="no-referrer"
-            style={{ height: `${frameHeight}px`, width: `${10000 / frameZoom}%`, transform: `scale(${frameZoom / 100})`, transformOrigin: "top left" }}
+            style={{
+              height: `${frameHeight}px`,
+              width: `${10000 / frameZoom}%`,
+              transform: `scale(${frameZoom / 100})`,
+              transformOrigin: "top left",
+            }}
             onLoad={() =>
               setMessage(
                 "画面が表示されない場合は、別のタブで開いてください。表示サイズ・拡大率を調整できます。",
@@ -964,20 +1106,32 @@ function JoinOrLogin({
 }
 function AccountModeration({ request }: { request: RequestFn }) {
   const [id, setId] = useState("");
-  const [target, setTarget] = useState<{ email: string; banned: boolean } | null>(null);
+  const [target, setTarget] = useState<{
+    email: string;
+    banned: boolean;
+  } | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function moderate(operation: "preview" | "apply") {
     const userId = id.trim();
-    if (operation === "apply" && (!target || target.banned ||
-        !window.confirm(`${target.email} のアカウントを利用停止しますか？`))) return;
+    if (
+      operation === "apply" &&
+      (!target ||
+        target.banned ||
+        !window.confirm(`${target.email} のアカウントを利用停止しますか？`))
+    )
+      return;
     setBusy(true);
     setMessage("");
     try {
       const result = await request("admin/moderation", {
         method: "POST",
-        body: JSON.stringify({ id: userId, operation, confirmedId: operation === "apply" ? userId : undefined }),
+        body: JSON.stringify({
+          id: userId,
+          operation,
+          confirmedId: operation === "apply" ? userId : undefined,
+        }),
       });
       if (operation === "preview") setTarget(result);
       else {
@@ -993,24 +1147,48 @@ function AccountModeration({ request }: { request: RequestFn }) {
   }
 
   return (
-    <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void moderate("preview"); }}>
+    <form
+      className="auth-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void moderate("preview");
+      }}
+    >
       <h2>編集者アカウントの利用停止</h2>
       <p>ユーザーIDと権限はClerk DashboardのUsersで確認できます。</p>
       <label>
         ClerkのユーザーID
-        <input required value={id} placeholder="user_..." disabled={busy} onChange={(event) => {
-          setId(event.target.value);
-          setTarget(null);
-          setMessage("");
-        }} />
+        <input
+          required
+          value={id}
+          placeholder="user_..."
+          disabled={busy}
+          onChange={(event) => {
+            setId(event.target.value);
+            setTarget(null);
+            setMessage("");
+          }}
+        />
       </label>
       <div className="actions">
-        <button type="submit" disabled={busy}>対象を確認</button>
+        <button type="submit" disabled={busy}>
+          対象を確認
+        </button>
         {target && !target.banned && (
-          <button type="button" disabled={busy} onClick={() => void moderate("apply")}>利用停止</button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void moderate("apply")}
+          >
+            利用停止
+          </button>
         )}
       </div>
-      {target && <p role="status">{target.email} · {target.banned ? "利用停止済み" : "編集者"}</p>}
+      {target && (
+        <p role="status">
+          {target.email} · {target.banned ? "利用停止済み" : "編集者"}
+        </p>
+      )}
       {message && <p role="status">{message}</p>}
     </form>
   );
@@ -1078,10 +1256,19 @@ function Studio({
     }
   }
   async function deleteEntry(e: Entry) {
-    if (!confirm(`「${e.title}」を完全に削除しますか？この操作は戻せません。`)) return;
+    if (!confirm(`「${e.title}」を完全に削除しますか？この操作は戻せません。`))
+      return;
     setBusy(true);
-    try { await request(`${e.kind}/${e.id}`, { method: "DELETE" }); setMessage("投稿を削除しました。"); await load(); await refresh(); }
-    catch (e) { setMessage((e as Error).message); } finally { setBusy(false); }
+    try {
+      await request(`${e.kind}/${e.id}`, { method: "DELETE" });
+      setMessage("投稿を削除しました。");
+      await load();
+      await refresh();
+    } catch (e) {
+      setMessage((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <>
@@ -1096,8 +1283,12 @@ function Studio({
           <Link className="button" href="/studio/new/articles">
             ＋ 新しい記事を書く
           </Link>
-          <Link className="button" href="/studio/new/news">＋ お知らせを投稿</Link>
-          <Link className="button" href="/studio/groups">グループ紹介を編集</Link>
+          <Link className="button" href="/studio/new/news">
+            ＋ お知らせを投稿
+          </Link>
+          <Link className="button" href="/studio/groups">
+            グループ紹介を編集
+          </Link>
           <Link className="button" href="/studio/new/works">
             ＋ 成果物を投稿する
           </Link>
@@ -1125,54 +1316,59 @@ function Studio({
         </p>
       )}
       {admin && tab === "members" ? (
-        demo ? <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>メンバー</th>
-                <th>権限</th>
-                <th>変更</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((m) => (
-                <tr key={m.id}>
-                  <td>{m.name}</td>
-                  <td>{m.role}</td>
-                  <td>
-                    {m.id === member.id ? (
-                      "自分の権限は変更できません"
-                    ) : (
-                      <button
-                        disabled={busy}
-                        onClick={async () => {
-                          const role = m.role === "admin" ? "editor" : "admin";
-                          if (!confirm(`${m.name}を${role}に変更しますか？`))
-                            return;
-                          setBusy(true);
-                          try {
-                            await request("members/" + m.id, {
-                              method: "PATCH",
-                              body: JSON.stringify({ role }),
-                            });
-                            await load();
-                            setMessage("権限を更新しました。");
-                          } catch (e) {
-                            setMessage((e as Error).message);
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        {m.role === "admin" ? "投稿者に変更" : "管理者に変更"}
-                      </button>
-                    )}
-                  </td>
+        demo ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>メンバー</th>
+                  <th>権限</th>
+                  <th>変更</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div> : <AccountModeration request={request} />
+              </thead>
+              <tbody>
+                {members.map((m) => (
+                  <tr key={m.id}>
+                    <td>{m.name}</td>
+                    <td>{m.role}</td>
+                    <td>
+                      {m.id === member.id ? (
+                        "自分の権限は変更できません"
+                      ) : (
+                        <button
+                          disabled={busy}
+                          onClick={async () => {
+                            const role =
+                              m.role === "admin" ? "editor" : "admin";
+                            if (!confirm(`${m.name}を${role}に変更しますか？`))
+                              return;
+                            setBusy(true);
+                            try {
+                              await request("members/" + m.id, {
+                                method: "PATCH",
+                                body: JSON.stringify({ role }),
+                              });
+                              await load();
+                              setMessage("権限を更新しました。");
+                            } catch (e) {
+                              setMessage((e as Error).message);
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          {m.role === "admin" ? "投稿者に変更" : "管理者に変更"}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <AccountModeration request={request} />
+        )
       ) : (
         <>
           <div className="filter-bar">
@@ -1259,7 +1455,14 @@ function Studio({
                                   非公開
                                 </button>
                               )}
-                              {admin && <button disabled={busy} onClick={() => void deleteEntry(e)}>削除</button>}
+                              {admin && (
+                                <button
+                                  disabled={busy}
+                                  onClick={() => void deleteEntry(e)}
+                                >
+                                  削除
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1283,722 +1486,47 @@ function Studio({
             <h2>お知らせ</h2>
             <div className="table-scroll">
               <table>
-                <thead><tr><th>タイトル</th><th>リンク</th><th>公開日</th><th>操作</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>タイトル</th>
+                    <th>リンク</th>
+                    <th>公開日</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  {newsItems.filter((item) => String(item.title || "").includes(query)).map((item) => (
-                    <tr key={`news-${item.id}`}>
-                      <td>{item.title}</td>
-                      <td><a href={item.link} target="_blank" rel="noopener noreferrer">リンクを開く ↗</a></td>
-                      <td>{date(item.createdAt)}</td>
-                      <td>{item.id && <Link href={`/studio/edit/news/${item.id}`}>編集 ↗</Link>}</td>
-                    </tr>
-                  ))}
+                  {newsItems
+                    .filter((item) => String(item.title || "").includes(query))
+                    .map((item) => (
+                      <tr key={`news-${item.id}`}>
+                        <td>{item.title}</td>
+                        <td>
+                          <a
+                            href={item.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            リンクを開く ↗
+                          </a>
+                        </td>
+                        <td>{date(item.createdAt)}</td>
+                        <td>
+                          {item.id && (
+                            <Link href={`/studio/edit/news/${item.id}`}>
+                              編集 ↗
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
-              {!newsItems.some((item) => String(item.title || "").includes(query)) && <p className="empty">お知らせはありません。</p>}
+              {!newsItems.some((item) =>
+                String(item.title || "").includes(query),
+              ) && <p className="empty">お知らせはありません。</p>}
             </div>
           </section>
         </>
-      )}
-    </>
-  );
-}
-function RichTextEditor({
-  value,
-  onChange,
-  onUploadImage,
-}: {
-  value: string;
-  onChange: (html: string) => void;
-  onUploadImage: (file: File) => Promise<string | undefined>;
-}) {
-  const editorRef = useRef<HTMLDivElement>(null);
-  const savedRange = useRef<Range | null>(null);
-  const selectedImage = useRef<HTMLImageElement | null>(null);
-  const [imageWidth, setImageWidth] = useState(50);
-  const [imageSelected, setImageSelected] = useState(false);
-  const html = /<(p|h[1-5]|figure|img|ul|ol|blockquote|strong|em|br)\b/i.test(value)
-    ? value
-    : String(marked.parse(value || "", { async: false }));
-
-  useEffect(() => {
-    if (editorRef.current && editorRef.current.innerHTML !== html)
-      editorRef.current.innerHTML = html;
-  }, [html]);
-
-  function rememberSelection() {
-    const selection = window.getSelection();
-    if (selection?.rangeCount && editorRef.current?.contains(selection.anchorNode))
-      savedRange.current = selection.getRangeAt(0).cloneRange();
-  }
-  function restoreSelection() {
-    editorRef.current?.focus();
-    const selection = window.getSelection();
-    if (savedRange.current && selection) {
-      selection.removeAllRanges();
-      selection.addRange(savedRange.current);
-    }
-  }
-  function command(name: string, arg?: string) {
-    restoreSelection();
-    document.execCommand(name, false, arg);
-    if (editorRef.current) onChange(editorRef.current.innerHTML);
-    rememberSelection();
-  }
-  function resizeImage(percent: number) {
-    const image = selectedImage.current;
-    const editor = editorRef.current;
-    if (!image || !editor) return;
-    const width = Math.max(80, Math.round(editor.clientWidth * percent / 100));
-    const naturalWidth = image.naturalWidth || Number(image.getAttribute("width")) || width;
-    const naturalHeight = image.naturalHeight || Number(image.getAttribute("height")) || Math.round(width * .65);
-    const scaledWidth = Math.min(width, naturalWidth);
-    image.setAttribute("width", String(scaledWidth));
-    image.setAttribute("height", String(Math.round(scaledWidth * naturalHeight / naturalWidth)));
-    image.style.width = `${scaledWidth}px`;
-    image.style.height = "auto";
-    setImageWidth(percent);
-    onChange(editor.innerHTML);
-  }
-  async function insertImage(file?: File) {
-    if (!file) return;
-    const url = await onUploadImage(file);
-    if (!url) return;
-    restoreSelection();
-    document.execCommand("insertHTML", false, `<figure style="text-align: left;"><img src="${url}" alt="" width="640" height="400"></figure><p><br></p>`);
-    if (editorRef.current) {
-      const image = editorRef.current.querySelectorAll("img").item(editorRef.current.querySelectorAll("img").length - 1);
-      if (image) {
-        image.onload = () => {
-          const ratio = image.naturalHeight / image.naturalWidth || .65;
-          const width = Math.min(image.naturalWidth || 640, 800);
-          image.setAttribute("width", String(width));
-          image.setAttribute("height", String(Math.round(width * ratio)));
-          onChange(editorRef.current?.innerHTML || "");
-        };
-        selectedImage.current = image;
-        setImageSelected(true);
-      }
-      onChange(editorRef.current.innerHTML);
-    }
-  }
-  function alignImage(alignment: "left" | "center" | "right") {
-    const image = selectedImage.current;
-    const figure = image?.closest("figure");
-    if (figure && editorRef.current) {
-      figure.style.textAlign = alignment;
-      onChange(editorRef.current.innerHTML);
-    }
-  }
-
-  return (
-    <div className="rich-editor">
-      <div className="rich-toolbar" role="toolbar" aria-label="本文の書式">
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => command("formatBlock", "<p>")}>本文</button>
-        <button type="button" aria-label="太字" onMouseDown={(e) => e.preventDefault()} onClick={() => command("bold")}><strong>B</strong></button>
-        <button type="button" aria-label="斜体" onMouseDown={(e) => e.preventDefault()} onClick={() => command("italic")}><em>I</em></button>
-        <button type="button" aria-label="下線" onMouseDown={(e) => e.preventDefault()} onClick={() => command("underline")}><u>U</u></button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => command("formatBlock", "<h2>")}>見出し</button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => command("insertUnorderedList")}>箇条書き</button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { const url = window.prompt("リンク先URL"); if (url) command("createLink", url); }}>リンク</button>
-        <label className="rich-image-button" onMouseDown={rememberSelection}>
-          画像を挿入
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { void insertImage(e.target.files?.[0]); e.currentTarget.value = ""; }} />
-        </label>
-      </div>
-      {imageSelected && (
-        <div className="rich-image-tools" aria-label="画像の配置とサイズ">
-          <span>選択中の画像</span>
-          <button type="button" onClick={() => alignImage("left")}>左</button>
-          <button type="button" onClick={() => alignImage("center")}>中央</button>
-          <button type="button" onClick={() => alignImage("right")}>右</button>
-          <label>幅 {imageWidth}%<input type="range" min="20" max="100" value={imageWidth} onChange={(e) => resizeImage(Number(e.target.value))} /></label>
-          <button type="button" onClick={() => { selectedImage.current = null; setImageSelected(false); }}>選択解除</button>
-        </div>
-      )}
-      <div
-        ref={editorRef}
-        className="rich-editable"
-        contentEditable
-        suppressContentEditableWarning
-        role="textbox"
-        aria-label="本文"
-        aria-multiline="true"
-        onInput={(e) => { onChange(e.currentTarget.innerHTML); rememberSelection(); }}
-        onKeyUp={rememberSelection}
-        onMouseUp={rememberSelection}
-        onClick={(e) => {
-          const image = (e.target as HTMLElement).closest("img") as HTMLImageElement | null;
-          selectedImage.current = image;
-          setImageSelected(!!image);
-          if (image && editorRef.current) {
-            const rect = editorRef.current.getBoundingClientRect();
-            setImageWidth(Math.max(20, Math.min(100, Math.round(image.getBoundingClientRect().width / rect.width * 100))));
-          }
-          rememberSelection();
-        }}
-        onBlur={(e) => onChange(e.currentTarget.innerHTML)}
-      />
-    </div>
-  );
-}
-
-function Editor({
-  kind,
-  id,
-  member,
-  request,
-  demo,
-  refresh,
-  groups,
-}: {
-  kind: Kind;
-  id?: string;
-  member: Member;
-  request: RequestFn;
-  demo: boolean;
-  refresh: () => Promise<void>;
-  groups: GroupProfile[];
-}) {
-  const [entry, setEntry] = useState<Entry>({
-    ...emptyEntry(kind),
-    authorName: member.name,
-  });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState(false);
-  const [loaded, setLoaded] = useState(!id);
-  const [saved, setSaved] = useState(false);
-  const [section, setSection] = useState("basic");
-  const [requestId, setRequestId] = useState("");
-  type EditorStep = {
-    id: "basic" | "content" | "tech" | "settings";
-    label: string;
-    fields: (keyof Entry)[];
-  };
-  const editorSteps: EditorStep[] = [
-    {
-      id: "basic",
-      label: "基本情報",
-      fields: ["title", "slug", "description", "authorName", "groupName"],
-    },
-    {
-      id: "content",
-      label: "紹介内容",
-      fields: ["eyecatch", "imageAlt", "content"],
-    },
-    ...(kind === "works"
-      ? [
-          {
-            id: "tech" as const,
-            label: "技術情報",
-            fields: [
-              "techStack",
-              "backendType",
-              "repositoryUrl",
-              "demoVideoUrl",
-            ] as (keyof Entry)[],
-          },
-          {
-            id: "settings" as const,
-            label: "公開設定",
-            fields: ["appUrl", "displayMode"] as (keyof Entry)[],
-          },
-        ]
-      : []),
-  ];
-  const publishPreview = { ...entry, status: "published" as const };
-  const publishErrors = validateEntry(publishPreview, true, demo);
-  const requiredKeys: (keyof Entry)[] = [
-    "title",
-    "slug",
-    "description",
-    "authorName",
-    "content",
-    "eyecatch",
-    "imageAlt",
-    ...(kind === "works"
-      ? (["techStack", "appUrl"] as (keyof Entry)[])
-      : []),
-  ];
-  const hasValue = (key: keyof Entry) => {
-    const value = entry[key];
-    return Array.isArray(value)
-      ? value.some((item) => String(item).trim())
-      : typeof value === "string"
-        ? value.trim().length > 0
-        : Boolean(value);
-  };
-  const completedRequired = requiredKeys.filter(
-    (key) => hasValue(key) && !publishErrors[key],
-  ).length;
-  const progressPercent = Math.round(
-    (completedRequired / requiredKeys.length) * 100,
-  );
-  const requiredFieldsComplete = Object.keys(publishErrors).length === 0;
-  const currentStepIndex = editorSteps.findIndex((step) => step.id === section);
-  const currentStep = currentStepIndex >= 0 ? editorSteps[currentStepIndex] : null;
-  const nextStep = currentStepIndex >= 0 ? editorSteps[currentStepIndex + 1] : undefined;
-  useEffect(() => {
-    setMessage("");
-    setErrors({});
-    setSaved(false);
-    setLoaded(!id);
-    if (!id) {
-      setEntry({ ...emptyEntry(kind), authorName: member.name });
-      return;
-    }
-    void request(kind + "/" + id)
-      .then((d) => {
-        setEntry({ ...d.entry, groupName: d.entry.groupName || "" });
-        setLoaded(true);
-      })
-      .catch((e) => {
-        setMessage(e.message);
-        setLoaded(true);
-      });
-  }, [id, kind, member.name, request]);
-  useEffect(() => {
-    if (!saved) {
-      const warn = (e: BeforeUnloadEvent) => {
-        if (entry.title || entry.content) e.preventDefault();
-      };
-      window.addEventListener("beforeunload", warn);
-      return () => window.removeEventListener("beforeunload", warn);
-    }
-  }, [entry, saved]);
-  function change(key: keyof Entry, value: any) {
-    setEntry((e) => ({ ...e, [key]: value }));
-    setErrors((e) => ({ ...e, [key]: "" }));
-    setSaved(false);
-    setRequestId("");
-    setMessage("");
-  }
-  async function upload(file: File | undefined, inline = false) {
-    if (!file) return;
-    const error = imageError(file);
-    if (error) {
-      setErrors((e) => ({ ...e, [inline ? "content" : "eyecatch"]: error }));
-      return;
-    }
-    setBusy(true);
-    try {
-      const data = new FormData();
-      data.append("file", file);
-      const result = await request("media", { method: "POST", body: data });
-      if (inline)
-        change(
-          "content",
-          entry.content + `\n\n![画像の説明を入力](${result.url})\n`,
-        );
-      else change("eyecatch", result.url);
-    } catch (e) {
-      setErrors((v) => ({
-        ...v,
-        [inline ? "content" : "eyecatch"]: (e as Error).message,
-      }));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function uploadInlineImage(file: File) {
-    const error = imageError(file);
-    if (error) {
-      setErrors((current) => ({ ...current, content: error }));
-      return;
-    }
-    setBusy(true);
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      const result = await request("media", { method: "POST", body: form });
-      return result.url as string;
-    } catch (error) {
-      setErrors((current) => ({ ...current, content: (error as Error).message }));
-      return;
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function save(publish: boolean) {
-    const next = {
-      ...entry,
-      status: publish ? ("published" as const) : ("draft" as const),
-    };
-    const fields = validateEntry(next, publish, demo);
-    setErrors(fields);
-    if (Object.keys(fields).length) {
-      setSection("all");
-      setMessage("入力内容を確認してください。該当欄に理由を表示しています。");
-      return;
-    }
-    setBusy(true);
-    const rid = requestId || crypto.randomUUID();
-    setRequestId(rid);
-    try {
-      const result = await request(kind + (entry.id ? "/" + entry.id : ""), {
-        method: entry.id ? "PATCH" : "POST",
-        body: JSON.stringify({
-          entry: next,
-          expectedVersion: entry.version,
-          requestId: rid,
-        }),
-      });
-      setEntry(result.entry);
-      setSaved(true);
-      setRequestId("");
-      setMessage(publish ? "公開しました。" : "下書きを保存しました。");
-      await refresh();
-    } catch (e) {
-      const err = e as Error & { fields?: Record<string, string> };
-      setMessage(err.message);
-      if (err.fields) {
-        setErrors(err.fields);
-        setSection("all");
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-  function goNext() {
-    if (!currentStep) return;
-    const currentErrors = Object.fromEntries(
-      Object.entries(publishErrors).filter(([key]) =>
-        currentStep.fields.includes(key as keyof Entry),
-      ),
-    );
-    if (Object.keys(currentErrors).length) {
-      setErrors((current) => ({ ...current, ...currentErrors }));
-      setMessage("この項目の必須欄を確認してください。");
-      return;
-    }
-    if (nextStep) {
-      setSection(nextStep.id);
-      window.requestAnimationFrame(() => {
-        document.querySelector(".editor-body")?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-      });
-    }
-  }
-  const field = (
-    key: keyof Entry,
-    label: string,
-    required = false,
-    max?: number,
-    type = "text",
-  ) => (
-    <label className="field" key={key} htmlFor={"field-" + key}>
-      <span>
-        {label}
-        {required && <small>必須</small>}
-        {max && (
-          <em>
-            {String(entry[key]).length} / {max}
-          </em>
-        )}
-      </span>
-      {type === "textarea" ? (
-        <textarea
-          id={"field-" + key}
-          value={String(entry[key])}
-          rows={key === "content" ? 16 : 3}
-          maxLength={max}
-          onChange={(e) => change(key, e.target.value)}
-          aria-invalid={!!errors[key]}
-          aria-describedby={"help-" + key}
-        />
-      ) : (
-        <input
-          id={"field-" + key}
-          value={String(entry[key])}
-          type={type}
-          maxLength={max}
-          onChange={(e) => change(key, e.target.value)}
-          aria-invalid={!!errors[key]}
-          aria-describedby={"help-" + key}
-        />
-      )}
-      <span id={"help-" + key} className={errors[key] ? "field-error" : "hint"}>
-        {errors[key] ||
-          (key === "slug"
-            ? "半角小文字・数字・ハイフン。公開ページのURLに使います。"
-            : key === "appUrl"
-              ? "https:// から始まる公開URL"
-              : "")}
-      </span>
-    </label>
-  );
-  if (!loaded)
-    return (
-      message ? (
-        <p role="alert" className="notice error">{message}</p>
-      ) : (
-        <div className="page-loading" aria-busy="true" />
-      )
-    );
-  return (
-    <>
-      <div className="studio-heading">
-        <div>
-          <Link className="back-link" href="/studio">
-            ← 投稿一覧
-          </Link>
-          <h1>
-            {kind === "works" ? "成果物" : "記事"}を{entry.id ? "編集" : "投稿"}
-          </h1>
-        </div>
-        <span className={"status " + entry.status}>
-          {entry.status === "published" ? "● 公開中" : "○ 下書き"}
-        </span>
-      </div>
-      <p className="editor-intro">
-        {kind === "works"
-          ? "つくったものと、その工夫を伝えましょう。"
-          : "活動で気づいたこと、学んだことを記録しましょう。"}
-      </p>
-      <div className="editor-layout">
-        <aside className="editor-sections">
-          <div className="editor-progress-mini" aria-live="polite">
-            <span>入力進捗</span>
-            <strong>{progressPercent}%</strong>
-            <span>{completedRequired}/{requiredKeys.length}</span>
-          </div>
-          <div className="editor-progress-line" aria-hidden="true">
-            <span style={{ width: `${progressPercent}%` }} />
-          </div>
-          {editorSteps.map((step) => {
-            const complete = step.fields.every(
-              (key) => !publishErrors[key] && (!requiredKeys.includes(key) || hasValue(key)),
-            );
-            const hasError = step.fields.some((key) => publishErrors[key]);
-            return (
-            <button
-              key={step.id}
-              aria-pressed={section === step.id}
-              onClick={() => setSection(step.id)}
-            >
-              <span
-                className="editor-step-status"
-                aria-label={complete ? "入力済み" : hasError ? "要確認" : "未入力"}
-              >
-                {complete ? "✓" : hasError ? "!" : "○"}
-              </span>
-              <span>{step.label}</span>
-              <span>→</span>
-            </button>
-            );
-          })}
-          <button
-            aria-pressed={section === "all"}
-            onClick={() => setSection("all")}
-          >
-            <span className="editor-step-status" aria-hidden="true">＋</span>
-            <span>すべて表示</span>
-            <span>→</span>
-          </button>
-        </aside>
-        <div className="editor-body">
-          <fieldset disabled={busy}>
-            {(section === "basic" || section === "all") && (
-              <section>
-                <h2>基本情報</h2>
-                {field(
-                  "title",
-                  kind === "works" ? "作品名" : "タイトル",
-                  true,
-                  120,
-                )}
-                {field("slug", "slug", true, 100)}
-                {field("description", "短い概要", true, 240, "textarea")}
-                {field(
-                  "authorName",
-                  kind === "works" ? "制作者名" : "投稿者名",
-                  true,
-                  80,
-                )}
-                {field("category", "カテゴリ", false, 40)}
-                <label className="field" htmlFor="field-groupName"><span>グループ名</span><select id="field-groupName" value={entry.groupName || ""} onChange={(event) => change("groupName", event.target.value)}><option value="">選択してください</option>{groups.map((group) => <option key={group.slug} value={group.name}>{group.name}</option>)}{entry.groupName && !groups.some((group) => group.name === entry.groupName) && <option value={entry.groupName}>{entry.groupName}</option>}</select><span className="hint">グループ紹介ページと記事・成果物を自動で関連付けます。</span></label>
-              </section>
-            )}
-            {(section === "content" || section === "all") && (
-              <section>
-                <h2>紹介内容</h2>
-                <div className="field">
-                  <label htmlFor="eyecatch">
-                    アイキャッチ <small>必須</small>
-                  </label>
-                  <input
-                    id="eyecatch"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => void upload(e.target.files?.[0])}
-                  />
-                  <p className="hint">
-                    JPG / PNG / WebP、5MB以下。1枚ずつアップロードします。
-                  </p>
-                  {entry.eyecatch && (
-                    <img
-                      className="upload-preview"
-                      src={entry.eyecatch}
-                      alt={entry.imageAlt || "アップロードした画像"}
-                    />
-                  )}
-                  <p className="field-error">{errors.eyecatch}</p>
-                  {demo && !entry.eyecatch && (
-                    <button
-                      className="text-button"
-                      onClick={() =>
-                        change("eyecatch", "/images/field-notes.svg")
-                      }
-                    >
-                      サンプル画像を使う
-                    </button>
-                  )}
-                </div>
-                {field("imageAlt", "画像の説明（代替テキスト）", true, 160)}
-                <label className="field rich-content-field">
-                  <span>本文 <small>必須</small><em>{entry.content.length} / 100000</em></span>
-                  <RichTextEditor
-                    value={entry.content}
-                    onChange={(html) => change("content", html)}
-                    onUploadImage={uploadInlineImage}
-                  />
-                  {errors.content && <span className="field-error">{errors.content}</span>}
-                </label>
-              </section>
-            )}
-            {kind === "works" && (section === "tech" || section === "all") && (
-              <section>
-                <h2>技術情報</h2>
-                <label className="field">
-                  <span>
-                    使用技術 <small>必須</small>
-                  </span>
-                  <input
-                    value={entry.techStack.join(", ")}
-                    onChange={(e) =>
-                      change(
-                        "techStack",
-                        e.target.value.split(",").map((v) => v.trim()),
-                      )
-                    }
-                  />
-                  <span className={errors.techStack ? "field-error" : "hint"}>
-                    {errors.techStack ||
-                      "カンマ区切りで最大10件。例：Next.js, TypeScript"}
-                  </span>
-                </label>
-                <label className="field">
-                  <span>バックエンド種別</span>
-                  <select
-                    value={entry.backendType}
-                    onChange={(e) => change("backendType", e.target.value)}
-                  >
-                    {[
-                      "なし",
-                      "必要時だけ動作",
-                      "常時起動",
-                      "外部API",
-                      "ローカル限定",
-                    ].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </label>
-                {field(
-                  "repositoryUrl",
-                  "GitHubなどのソースコードURL",
-                  false,
-                  2000,
-                  "url",
-                )}
-                {field("demoVideoUrl", "デモ動画URL", false, 2000, "url")}
-              </section>
-            )}
-            {kind === "works" && (section === "settings" || section === "all") && (
-              <section>
-                <h2>公開設定</h2>
-                {field("appUrl", "公開アプリURL", true, 2000, "url")}
-                <label className="field">
-                  <span>作品の表示方法</span>
-                  <select
-                    value={entry.displayMode}
-                    onChange={(e) => change("displayMode", e.target.value)}
-                  >
-                    <option value="linkOnly">別のタブで開く</option>
-                    <option value="iframe">ページ内で起動 ＋ 別タブ</option>
-                  </select>
-                  {errors.displayMode && <span className="field-error">{errors.displayMode}</span>}
-                </label>
-              </section>
-            )}
-          </fieldset>
-          <div className="editor-actions">
-            <button
-              className="button"
-              disabled={busy}
-              onClick={() => void save(false)}
-            >
-              下書き保存
-            </button>
-            <button
-              className="button"
-              disabled={busy}
-              onClick={() => setPreview(!preview)}
-            >
-              {preview ? "プレビューを閉じる" : "プレビュー"}
-            </button>
-            {(section !== "all" || requiredFieldsComplete) && (
-              <button
-                className="button primary"
-                disabled={busy || (!nextStep && !requiredFieldsComplete)}
-                onClick={() => {
-                  if (nextStep) {
-                    goNext();
-                  } else if (requiredFieldsComplete) {
-                    void save(true);
-                  }
-                }}
-              >
-                {nextStep
-                  ? "次へ →"
-                  : requiredFieldsComplete
-                    ? busy
-                      ? "処理中…"
-                      : "公開する ↗"
-                    : "必須項目を入力"}
-              </button>
-            )}
-          </div>
-          {message && (
-            <div
-              role="status"
-              className={"notice " + (saved ? "success" : "error")}
-            >
-              {message}
-              {saved && entry.status === "published" && (
-                <Link href={"/" + kind + "/" + entry.slug}>
-                  {" "}
-                  公開ページを見る ↗
-                </Link>
-              )}
-              {!saved && message.includes("ログイン") && (
-                <Link href="/login" target="_blank">
-                  {" "}
-                  別タブで再ログイン ↗
-                </Link>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-      {preview && (
-        <div className="preview-panel">
-          <Detail entry={entry} preview />
-        </div>
       )}
     </>
   );

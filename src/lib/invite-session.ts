@@ -14,7 +14,8 @@ export function createInviteSessionToken(
   secret: string,
   now = Date.now(),
 ) {
-  if (!sessionId || !secret) throw new Error("Session and secret are required.");
+  if (!sessionId || !secret)
+    throw new Error("Session and secret are required.");
   const expiresAt = Math.floor(now / 1000) + INVITE_SESSION_MAX_AGE_SECONDS;
   return `${expiresAt}.${signature(sessionId, expiresAt, secret)}`;
 }

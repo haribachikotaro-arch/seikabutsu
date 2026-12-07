@@ -1,10 +1,15 @@
 import { allowedRoles, getAuthConfig } from "./auth-config";
 import { authorizePortalUser } from "./authorization";
 import { getClerkSession } from "./clerk-session";
-import { INVITE_SESSION_COOKIE, verifyInviteSessionToken } from "./invite-session";
+import {
+  INVITE_SESSION_COOKIE,
+  verifyInviteSessionToken,
+} from "./invite-session";
 import type { Member } from "./model";
 
-export async function getPortalMember(request: Request): Promise<Member | null> {
+export async function getPortalMember(
+  request: Request,
+): Promise<Member | null> {
   const session = await getClerkSession(request);
   if (!session) return null;
 
@@ -20,11 +25,19 @@ export async function getPortalMember(request: Request): Promise<Member | null> 
     .map((part) => part.trim())
     .find((part) => part.startsWith(INVITE_SESSION_COOKIE + "="));
   const token = cookie?.slice(INVITE_SESSION_COOKIE.length + 1);
-  if (!verifyInviteSessionToken(token, sessionId, process.env.CLERK_SECRET_KEY || "")) return null;
+  if (
+    !verifyInviteSessionToken(
+      token,
+      sessionId,
+      process.env.CLERK_SECRET_KEY || "",
+    )
+  )
+    return null;
 
   return {
     id: user.id,
-    name: [user.firstName, user.lastName].filter(Boolean).join(" ") || access.email,
+    name:
+      [user.firstName, user.lastName].filter(Boolean).join(" ") || access.email,
     role: access.role,
   };
 }

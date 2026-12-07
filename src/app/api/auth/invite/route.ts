@@ -1,6 +1,10 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import { getAuthConfig, isAuthConfigured, isInviteCodeConfigured } from "@/lib/auth-config";
+import {
+  getAuthConfig,
+  isAuthConfigured,
+  isInviteCodeConfigured,
+} from "@/lib/auth-config";
 import { checkSchoolIdentity, readPortalRole } from "@/lib/authorization";
 import { authFailure, isSameOrigin } from "@/lib/auth-failure";
 import { getClerkSession } from "@/lib/clerk-session";
@@ -84,7 +88,9 @@ async function verifyInvitation(request: Request) {
   const role = readPortalRole(user.publicMetadata);
   if (!role && user.publicMetadata?.role != null) return denied();
   if (!role) {
-    await (await clerkClient()).users.updateUserMetadata(userId, {
+    await (
+      await clerkClient()
+    ).users.updateUserMetadata(userId, {
       publicMetadata: { role: "editor", inviteVerified: true },
       privateMetadata: { inviteVerifiedAt: new Date().toISOString() },
     });
@@ -97,7 +103,10 @@ async function verifyInvitation(request: Request) {
   );
   response.cookies.set({
     name: INVITE_SESSION_COOKIE,
-    value: createInviteSessionToken(sessionId, process.env.CLERK_SECRET_KEY || ""),
+    value: createInviteSessionToken(
+      sessionId,
+      process.env.CLERK_SECRET_KEY || "",
+    ),
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

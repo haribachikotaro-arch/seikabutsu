@@ -7,17 +7,17 @@ import { isClerkConfigured, isInviteCodeConfigured } from "~/lib/auth-config";
 export const metadata: Metadata = { title: "ログイン" };
 
 export default function SignInPage() {
-	return (
-		<AuthPageShell
-			eyebrow="MEMBER SIGN IN"
-			title="活動の続きを、ここから。"
-			description="登録済みの学校メール、自分で設定したパスワード、Data Dreamersの秘密の暗号を入力してください。"
-		>
-			{isClerkConfigured() && isInviteCodeConfigured() ? (
-				<EmailPasswordSignIn />
-			) : (
-				<ConfigurationRequired inviteOnly={isClerkConfigured()} />
-			)}
-		</AuthPageShell>
-	);
+  return (
+    <AuthPageShell
+      eyebrow="MEMBER SIGN IN"
+      title="活動の続きを、ここから。"
+      description="登録済みの学校メール、自分で設定したパスワード、Data Dreamersの秘密の暗号を入力してください。"
+    >
+      {isClerkConfigured() && isInviteCodeConfigured() ? (
+        <EmailPasswordSignIn />
+      ) : (
+        <ConfigurationRequired inviteOnly={isClerkConfigured()} />
+      )}
+    </AuthPageShell>
+  );
 }

@@ -126,8 +126,11 @@ export function validateEntry(
     if (data.appUrl) {
       try {
         if (/(^|\.)github\.com$/i.test(new URL(data.appUrl).hostname))
-          errors.appUrl = "GitHubのファイル一覧URLではなく、GitHub Pagesで公開されたURLを入力してください（例：https://haribachikotaro-arch.github.io/tetorisu/）。";
-      } catch { /* the general URL validation below provides the field error */ }
+          errors.appUrl =
+            "GitHubのファイル一覧URLではなく、GitHub Pagesで公開されたURLを入力してください（例：https://haribachikotaro-arch.github.io/tetorisu/）。";
+      } catch {
+        /* the general URL validation below provides the field error */
+      }
     }
     if (
       (publish || data.appUrl) &&
@@ -162,12 +165,6 @@ export function validateEntry(
     if (data[key] && !publicUrl(data[key]))
       errors[key] = "有効なHTTPS URLを入力してください。";
   return errors;
-}
-export function editable(entry: Entry, member: Member) {
-  // Members and administrators share the same editing permissions.  Keep the
-  // role field for display/backwards compatibility, but authorization is based
-  // on having completed site authentication.
-  return Boolean(member);
 }
 export function imageError(file: { size: number; type: string }) {
   return file.size > 5 * 1024 * 1024

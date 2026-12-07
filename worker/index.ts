@@ -1,3 +1,4 @@
+import { cmsText } from "../src/lib/microcms-fields";
 import type { D1Database } from "@cloudflare/workers-types";
 import { marked } from "marked";
 import sanitizeHtml from "sanitize-html";
@@ -46,7 +47,9 @@ const digest = async (s: string) =>
     .map((n) => n.toString(16).padStart(2, "0"))
     .join("");
 export function safeHtml(markdown: string) {
-  const source = /<(p|h[1-5]|figure|img|ul|ol|blockquote|strong|em|br)\b/i.test(markdown)
+  const source = /<(p|h[1-5]|figure|img|ul|ol|blockquote|strong|em|br)\b/i.test(
+    markdown,
+  )
     ? markdown
     : marked.parse(markdown, { async: false });
   return sanitizeHtml(source, {
@@ -121,9 +124,11 @@ function assertNextServer(req: Request, env: Env) {
 async function identity(req: Request, env: Env) {
   assertNextServer(req, env);
   const userId = req.headers.get("X-User-Id");
-  if (!userId) throw new ApiError(401, "Next.js user authentication is required.");
+  if (!userId)
+    throw new ApiError(401, "Next.js user authentication is required.");
   const role = req.headers.get("X-User-Role");
-  const memberRole: Member["role"] | null = role === "admin" || role === "editor" ? role : null;
+  const memberRole: Member["role"] | null =
+    role === "admin" || role === "editor" ? role : null;
   const encodedName = req.headers.get("X-User-Name-Encoded");
   return {
     id: userId,
@@ -155,39 +160,59 @@ async function cms(env: Env, path: string, options: RequestInit = {}) {
   return responseText ? (JSON.parse(responseText) as any) : null;
 }
 
-function cmsText(value: unknown) {
-  if (Array.isArray(value)) return cmsText(value[0]);
-  if (value && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    return String(record.name ?? record.value ?? record.text ?? record.url ?? "");
-  }
-  return typeof value === "string" ? value : "";
-}
-
 function groupMemberCounts(raw: Record<string, any>, fallback?: GroupProfile) {
   let value: unknown = raw.member;
   if (typeof value === "string") {
-    try { value = JSON.parse(value); } catch { /* legacy plain text */ }
+    try {
+      value = JSON.parse(value);
+    } catch {
+      /* legacy plain text */
+    }
   }
   return [0, 1, 2, 3].map((index) => {
     const grade = index + 1;
-    const keys = [`grade${grade}`, String(grade), `${grade}年生`, `members-grade-${grade}`, `membersGrade${grade}`];
-    const source = value && typeof value === "object" ? value as Record<string, unknown> : null;
-    const candidate = Array.isArray(value) ? value[index] : keys.map((key) => source?.[key]).find((item) => item !== undefined);
-    const legacy = keys.map((key) => raw[key]).find((item) => item !== undefined);
-    const number = Number(candidate ?? legacy ?? fallback?.membersByGrade[index] ?? 0);
+    const keys = [
+      `grade${grade}`,
+      String(grade),
+      `${grade}年生`,
+      `members-grade-${grade}`,
+      `membersGrade${grade}`,
+    ];
+    const source =
+      value && typeof value === "object"
+        ? (value as Record<string, unknown>)
+        : null;
+    const candidate = Array.isArray(value)
+      ? value[index]
+      : keys.map((key) => source?.[key]).find((item) => item !== undefined);
+    const legacy = keys
+      .map((key) => raw[key])
+      .find((item) => item !== undefined);
+    const number = Number(
+      candidate ?? legacy ?? fallback?.membersByGrade[index] ?? 0,
+    );
     return Number.isFinite(number) ? Math.max(0, Math.trunc(number)) : 0;
   });
 }
 
-function decodeGroup(raw: Record<string, any>, fallback?: GroupProfile): GroupProfile {
+function decodeGroup(
+  raw: Record<string, any>,
+  fallback?: GroupProfile,
+): GroupProfile {
   const name = cmsText(raw.group) || cmsText(raw.name) || fallback?.name || "";
   return {
     id: String(raw.id || fallback?.id || ""),
     name: canonicalGroupName(name),
     slug: String(raw.slug || fallback?.slug || slugifyGroup(name)),
-    catchphrase: String(raw["brief-introduction"] || raw.catchphrase || raw.oneLine || fallback?.catchphrase || ""),
-    image: cmsText(raw.introduction) || cmsText(raw.image) || fallback?.image || "",
+    catchphrase: String(
+      raw["brief-introduction"] ||
+        raw.catchphrase ||
+        raw.oneLine ||
+        fallback?.catchphrase ||
+        "",
+    ),
+    image:
+      cmsText(raw.introduction) || cmsText(raw.image) || fallback?.image || "",
     overview: String(raw.overview || fallback?.overview || ""),
     activities: String(raw.activities || fallback?.activities || ""),
     membersByGrade: groupMemberCounts(raw, fallback),
@@ -199,84 +224,172 @@ async function cmsCollection(env: Env, endpoint: "group" | "groups") {
   for (let offset = 0; ; offset += 100) {
     const result = await cms(env, `${endpoint}?limit=100&offset=${offset}`);
     rows.push(...(result?.contents || []));
-    if (rows.length >= (result?.totalCount || 0) || !result?.contents?.length) break;
+    if (rows.length >= (result?.totalCount || 0) || !result?.contents?.length)
+      break;
   }
   return rows;
 }
 
 async function cmsGroupsRaw(env: Env) {
-  return { endpoint: "group" as const, rows: await cmsCollection(env, "group") };
+  return {
+    endpoint: "group" as const,
+    rows: await cmsCollection(env, "group"),
+  };
 }
 
 async function cmsGroups(env: Env) {
   const { rows } = await cmsGroupsRaw(env);
   return GROUP_SEEDS.map((fallback) => {
-    const row = rows.find((item) => groupNameAliases(fallback.name).includes(canonicalGroupName(cmsText(item.group) || cmsText(item.name))));
+    const row = rows.find((item) =>
+      groupNameAliases(fallback.name).includes(
+        canonicalGroupName(cmsText(item.group) || cmsText(item.name)),
+      ),
+    );
     return decodeGroup(row || {}, fallback);
   });
 }
 
 function groupPayload(input: Record<string, unknown>, fallback?: GroupProfile) {
   const name = String(input.name ?? input.group ?? fallback?.name ?? "").trim();
-  if (!name || name.length > 80) throw new ApiError(422, "グループ名を80文字以内で入力してください。");
-  const values = Array.isArray(input.membersByGrade) ? input.membersByGrade : fallback?.membersByGrade || [0, 0, 0, 0];
+  if (!name || name.length > 80)
+    throw new ApiError(422, "グループ名を80文字以内で入力してください。");
+  const values = Array.isArray(input.membersByGrade)
+    ? input.membersByGrade
+    : fallback?.membersByGrade || [0, 0, 0, 0];
   const counts = [0, 1, 2, 3].map((index) => Number(values[index] || 0));
-  if (counts.some((value) => !Number.isInteger(value) || value < 0 || value > 999)) throw new ApiError(422, "学年別人数は0〜999の整数で入力してください。");
+  if (
+    counts.some((value) => !Number.isInteger(value) || value < 0 || value > 999)
+  )
+    throw new ApiError(422, "学年別人数は0〜999の整数で入力してください。");
   const image = String(input.image ?? fallback?.image ?? "").trim();
-  const slug = String(input.slug ?? fallback?.slug ?? slugifyGroup(name)).trim().toLowerCase();
-  const catchphrase = String(input.catchphrase ?? fallback?.catchphrase ?? "").slice(0, 160);
-  const overview = String(input.overview ?? fallback?.overview ?? "").slice(0, 10000);
-  const activities = String(input.activities ?? fallback?.activities ?? "").slice(0, 10000);
-  return { group: name, slug, "brief-introduction": catchphrase, introduction: image, overview, activities, member: JSON.stringify({ grade1: counts[0], grade2: counts[1], grade3: counts[2], grade4: counts[3] }) };
+  const slug = String(input.slug ?? fallback?.slug ?? slugifyGroup(name))
+    .trim()
+    .toLowerCase();
+  const catchphrase = String(
+    input.catchphrase ?? fallback?.catchphrase ?? "",
+  ).slice(0, 160);
+  const overview = String(input.overview ?? fallback?.overview ?? "").slice(
+    0,
+    10000,
+  );
+  const activities = String(
+    input.activities ?? fallback?.activities ?? "",
+  ).slice(0, 10000);
+  return {
+    group: name,
+    slug,
+    "brief-introduction": catchphrase,
+    introduction: image,
+    overview,
+    activities,
+    member: JSON.stringify({
+      grade1: counts[0],
+      grade2: counts[1],
+      grade3: counts[2],
+      grade4: counts[3],
+    }),
+  };
 }
 
 async function cmsNews(env: Env) {
   const rows: Record<string, any>[] = [];
   for (let offset = 0; ; offset += 100) {
-    const result = await cms(env, `articles?limit=100&offset=${offset}&orders=-publishedAt`);
+    const result = await cms(
+      env,
+      `articles?limit=100&offset=${offset}&orders=-publishedAt`,
+    );
     rows.push(...(result?.contents || []));
-    if (rows.length >= (result?.totalCount || 0) || !result?.contents?.length) break;
+    if (rows.length >= (result?.totalCount || 0) || !result?.contents?.length)
+      break;
   }
-  return rows.filter((item) => cmsText(item.news).trim()).map((item) => ({
-    id: item.id,
-    title: item.title || cmsText(item.news),
-    text: item.title || cmsText(item.news),
-    link: cmsText(item.news),
-    createdAt: item.publishedAt || item.createdAt || "",
-  }));
+  return rows
+    .filter((item) => cmsText(item.news).trim())
+    .map((item) => ({
+      id: item.id,
+      title: item.title || cmsText(item.news),
+      text: item.title || cmsText(item.news),
+      link: cmsText(item.news),
+      createdAt: item.publishedAt || item.createdAt || "",
+    }));
 }
 
-async function cmsReferenceId(env: Env, endpoint: "members" | "categories", name: string) {
+async function cmsReferenceId(
+  env: Env,
+  endpoint: "members" | "categories",
+  name: string,
+) {
   const normalized = name.trim();
   if (!normalized) throw new ApiError(422, `${endpoint} の参照名が空です。`);
-  const query = new URLSearchParams({ filters: `name[equals]${normalized}`, limit: "100" });
+  const query = new URLSearchParams({
+    filters: `name[equals]${normalized}`,
+    limit: "100",
+  });
   const existing = await cms(env, `${endpoint}?${query.toString()}`);
-  const found = (existing?.contents || []).find((item: Record<string, unknown>) => item.name === normalized);
+  const found = (existing?.contents || []).find(
+    (item: Record<string, unknown>) => item.name === normalized,
+  );
   if (found?.id) return String(found.id);
-  const created = await cms(env, endpoint, { method: "POST", body: JSON.stringify({ name: normalized }) });
-  if (!created?.id) throw new ApiError(502, `${endpoint} の作成応答にIDがありません。`);
+  const created = await cms(env, endpoint, {
+    method: "POST",
+    body: JSON.stringify({ name: normalized }),
+  });
+  if (!created?.id)
+    throw new ApiError(502, `${endpoint} の作成応答にIDがありません。`);
   return String(created.id);
 }
 
 async function cmsPublish(env: Env, kind: "articles" | "works", id: string) {
   const key = env.MICROCMS_MANAGEMENT_API_KEY || env.MICROCMS_API_KEY;
-  const response = await fetch(`https://${env.MICROCMS_SERVICE}.microcms-management.io/api/v1/contents/${kind}/${encodeURIComponent(id)}/status`, {
-    method: "PATCH",
-    headers: { "X-MICROCMS-API-KEY": key, "Content-Type": "application/json" },
-    body: JSON.stringify({ status: ["PUBLISH"] }),
-  });
-  if (!response.ok) throw new ApiError(502, "CMSの公開状態を変更できませんでした。管理APIキーの権限を確認してください。");
+  const response = await fetch(
+    `https://${env.MICROCMS_SERVICE}.microcms-management.io/api/v1/contents/${kind}/${encodeURIComponent(id)}/status`,
+    {
+      method: "PATCH",
+      headers: {
+        "X-MICROCMS-API-KEY": key,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ status: ["PUBLISH"] }),
+    },
+  );
+  if (!response.ok)
+    throw new ApiError(
+      502,
+      "CMSの公開状態を変更できませんでした。管理APIキーの権限を確認してください。",
+    );
 }
 function decode(raw: any, kind: Kind): Entry {
-  const memberName = typeof raw.member === "object" ? raw.member?.name : typeof raw.member === "string" ? raw.member : "";
-  const categoryName = typeof raw.category === "object" ? raw.category?.name : typeof raw.category === "string" ? raw.category : "";
+  const memberName =
+    typeof raw.member === "object"
+      ? raw.member?.name
+      : typeof raw.member === "string"
+        ? raw.member
+        : "";
+  const categoryName =
+    typeof raw.category === "object"
+      ? raw.category?.name
+      : typeof raw.category === "string"
+        ? raw.category
+        : "";
   const groupValue = raw.groups ?? raw.group;
   const groupName = cmsText(groupValue);
-  const technology = typeof raw.technology === "string"
-    ? raw.technology.split(/[,、]/).map((item: string) => item.trim()).filter(Boolean)
-    : typeof raw.techStack === "string"
-      ? (() => { try { return JSON.parse(raw.techStack); } catch { return raw.techStack.split(/[,、]/).map((item: string) => item.trim()).filter(Boolean); } })()
-      : raw.techStack || [];
+  const technology =
+    typeof raw.technology === "string"
+      ? raw.technology
+          .split(/[,、]/)
+          .map((item: string) => item.trim())
+          .filter(Boolean)
+      : typeof raw.techStack === "string"
+        ? (() => {
+            try {
+              return JSON.parse(raw.techStack);
+            } catch {
+              return raw.techStack
+                .split(/[,、]/)
+                .map((item: string) => item.trim())
+                .filter(Boolean);
+            }
+          })()
+        : raw.techStack || [];
   return {
     ...emptyEntry(kind),
     ...raw,
@@ -288,14 +401,25 @@ function decode(raw: any, kind: Kind): Entry {
     eyecatch:
       typeof raw.eyecatch === "string" ? raw.eyecatch : raw.eyecatch?.url || "",
     authorName: memberName || raw.authorName || "DataDreamers",
-    category: categoryName || raw.categoryName || (kind === "works" ? "Webアプリ" : "活動記録"),
+    category:
+      categoryName ||
+      raw.categoryName ||
+      (kind === "works" ? "Webアプリ" : "活動記録"),
     groupName,
     techStack: technology,
     appUrl: raw["public-url"] || raw.appUrl || "",
     repositoryUrl: raw["source-url"] || raw.repositoryUrl || "",
     demoVideoUrl: raw.movie || raw.demoVideoUrl || "",
-    backendType: Array.isArray(raw["backend-type"]) ? raw["backend-type"][0] || "なし" : raw["backend-type"] || raw.backendType || "なし",
-    displayMode: raw.display === "ページ内で起動 ＋ 別タブ" || raw.display === "iframe" || (Array.isArray(raw.display) && raw.display[0] === "ページ内で起動 ＋ 別タブ") ? "iframe" : "linkOnly",
+    backendType: Array.isArray(raw["backend-type"])
+      ? raw["backend-type"][0] || "なし"
+      : raw["backend-type"] || raw.backendType || "なし",
+    displayMode:
+      raw.display === "ページ内で起動 ＋ 別タブ" ||
+      raw.display === "iframe" ||
+      (Array.isArray(raw.display) &&
+        raw.display[0] === "ページ内で起動 ＋ 別タブ")
+        ? "iframe"
+        : "linkOnly",
     status: raw.visibility || (raw.publishedAt ? "published" : "draft"),
     updatedAt: raw.updatedAt || raw.modifiedAt || new Date().toISOString(),
     publishedAt: raw.publishedAt || raw.firstPublishedAt || "",
@@ -317,14 +441,20 @@ async function cmsEntryPayload(env: Env, entry: Entry) {
   ]);
   payload.member = memberId;
   payload.category = categoryId;
-  payload.groups = entry.groupName?.trim() ? canonicalGroupName(entry.groupName.trim()) : "";
+  payload.groups = entry.groupName?.trim()
+    ? canonicalGroupName(entry.groupName.trim())
+    : "";
   if (entry.kind === "works") {
     payload.technology = entry.techStack.join(", ");
     payload["public-url"] = entry.appUrl;
     payload["source-url"] = entry.repositoryUrl;
     payload.movie = entry.demoVideoUrl;
     payload["backend-type"] = entry.backendType ? [entry.backendType] : [];
-    payload.display = [entry.displayMode === "iframe" ? "ページ内で起動 ＋ 別タブ" : "別のタブで開く"];
+    payload.display = [
+      entry.displayMode === "iframe"
+        ? "ページ内で起動 ＋ 別タブ"
+        : "別のタブで開く",
+    ];
   }
   return payload;
 }
@@ -377,7 +507,9 @@ async function dispatch(req: Request, env: Env) {
   if (isGroupPart(parts[0]) && req.method === "GET") {
     const groups = await cmsGroups(env);
     if (parts[1]) {
-      const group = groups.find((item) => item.id === parts[1] || item.slug === parts[1]);
+      const group = groups.find(
+        (item) => item.id === parts[1] || item.slug === parts[1],
+      );
       if (!group) throw new ApiError(404, "グループが見つかりません。");
       return json({ group });
     }
@@ -387,41 +519,73 @@ async function dispatch(req: Request, env: Env) {
     return json({ news: await cmsNews(env) });
   }
   if (!user.role || !user.inviteVerified) {
-    throw new ApiError(403, "投稿権限がありません。参加コードを確認してください。");
+    throw new ApiError(
+      403,
+      "投稿権限がありません。参加コードを確認してください。",
+    );
   }
   const member: Member = { id: user.id, name: user.name, role: user.role };
   await rate(env, user.id + ":" + parts[0], route === "join" ? 5 : 30);
-  if ((route === "me" && req.method === "GET") || (route === "join" && req.method === "POST"))
+  if (
+    (route === "me" && req.method === "GET") ||
+    (route === "join" && req.method === "POST")
+  )
     return json({ member });
-  if ((["admin", "members", "allowlist"].includes(parts[0]) || req.method === "DELETE") &&
-      member.role !== "admin") {
+  if (
+    (["admin", "members", "allowlist"].includes(parts[0]) ||
+      req.method === "DELETE") &&
+    member.role !== "admin"
+  ) {
     throw new ApiError(403, "管理者権限が必要です。");
   }
   if (isGroupPart(parts[0]) && ["POST", "PATCH"].includes(req.method)) {
     const collection = await cmsGroupsRaw(env);
     const existing = parts[1]
-      ? collection.rows.map((item) => decodeGroup(item)).find((item) => item.id === parts[1] || item.slug === parts[1])
+      ? collection.rows
+          .map((item) => decodeGroup(item))
+          .find((item) => item.id === parts[1] || item.slug === parts[1])
       : undefined;
-    if (parts[1] && !existing) throw new ApiError(404, "グループが見つかりません。");
+    if (parts[1] && !existing)
+      throw new ApiError(404, "グループが見つかりません。");
     const input = (await req.json()) as Record<string, unknown>;
-    const payload = groupPayload((input.group as Record<string, unknown>) || input, existing);
+    const payload = groupPayload(
+      (input.group as Record<string, unknown>) || input,
+      existing,
+    );
     const result = existing
-      ? await cms(env, `${collection.endpoint}/${encodeURIComponent(existing.id)}`, { method: "PATCH", body: JSON.stringify(payload) })
-      : await cms(env, collection.endpoint, { method: "POST", body: JSON.stringify(payload) });
+      ? await cms(
+          env,
+          `${collection.endpoint}/${encodeURIComponent(existing.id)}`,
+          { method: "PATCH", body: JSON.stringify(payload) },
+        )
+      : await cms(env, collection.endpoint, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
     return json({ group: decodeGroup({ ...payload, ...result }, existing) });
   }
   if (parts[0] === "news" && req.method === "POST") {
     const input = (await req.json()) as { title?: unknown; link?: unknown };
     const title = String(input.title || "").trim();
     const link = String(input.link || "").trim();
-    if (!title || title.length > 120) throw new ApiError(422, "お知らせのタイトルを120文字以内で入力してください。");
+    if (!title || title.length > 120)
+      throw new ApiError(
+        422,
+        "お知らせのタイトルを120文字以内で入力してください。",
+      );
     try {
       const parsed = new URL(link);
       if (parsed.protocol !== "https:") throw new Error();
     } catch {
       throw new ApiError(422, "https:// から始まるリンクを入力してください。");
     }
-    const safeLink = link.replace(/[&<>\"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[character] || character));
+    const safeLink = link.replace(
+      /[&<>\"]/g,
+      (character) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[
+          character
+        ] || character,
+    );
     const [memberId, categoryId] = await Promise.all([
       cmsReferenceId(env, "members", member.name),
       cmsReferenceId(env, "categories", "お知らせ"),
@@ -438,9 +602,21 @@ async function dispatch(req: Request, env: Env) {
         category: categoryId,
       }),
     });
-    if (!result?.id) throw new ApiError(502, "お知らせの保存結果を取得できませんでした。");
+    if (!result?.id)
+      throw new ApiError(502, "お知らせの保存結果を取得できませんでした。");
     await cmsPublish(env, "articles", String(result.id));
-    return json({ news: { id: result.id, title, text: title, link, createdAt: new Date().toISOString() } }, 201);
+    return json(
+      {
+        news: {
+          id: result.id,
+          title,
+          text: title,
+          link,
+          createdAt: new Date().toISOString(),
+        },
+      },
+      201,
+    );
   }
   if (route === "mine" && req.method === "GET")
     return json({
@@ -507,7 +683,10 @@ async function dispatch(req: Request, env: Env) {
     await cms(env, `${kind}/${encodeURIComponent(id)}`, { method: "DELETE" });
     await env.DB.batch([
       env.DB.prepare("DELETE FROM posts WHERE id=? AND kind=?").bind(id, kind),
-      env.DB.prepare("DELETE FROM slugs WHERE post_id=? AND kind=?").bind(id, kind),
+      env.DB.prepare("DELETE FROM slugs WHERE post_id=? AND kind=?").bind(
+        id,
+        kind,
+      ),
       env.DB.prepare("DELETE FROM requests WHERE post_id=?").bind(id),
     ]);
     return json({ ok: true });
@@ -635,7 +814,9 @@ async function dispatch(req: Request, env: Env) {
   }
   const previous = index ? await getEntry(env, kind, postId) : null;
   const now = new Date().toISOString();
-  const allowed = entry.displayMode === "iframe" && (entry.appUrl.startsWith("/demos/") || publicUrl(entry.appUrl));
+  const allowed =
+    entry.displayMode === "iframe" &&
+    (entry.appUrl.startsWith("/demos/") || publicUrl(entry.appUrl));
   const next: Entry = {
     ...entry,
     id: postId,
@@ -678,13 +859,20 @@ const worker = {
       assertNextServer(req, env);
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 401;
-      return json({ message: "WorkerはNext.jsサーバーからのリクエストだけを受け付けます。" }, status);
+      return json(
+        {
+          message:
+            "WorkerはNext.jsサーバーからのリクエストだけを受け付けます。",
+        },
+        status,
+      );
     }
     const headers = {
       "Access-Control-Allow-Origin": env.SITE_ORIGIN,
       Vary: "Origin",
       "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Next-Server,X-User-Id,X-User-Name,X-User-Role,X-User-Invite-Verified",
+      "Access-Control-Allow-Headers":
+        "Authorization,Content-Type,X-Next-Server,X-User-Id,X-User-Name,X-User-Role,X-User-Invite-Verified",
       "X-Content-Type-Options": "nosniff",
     };
     if (req.method === "OPTIONS")

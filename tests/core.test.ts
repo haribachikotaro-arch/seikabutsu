@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   publicUrl,
   validateEntry,
-  editable,
   imageError,
   emptyEntry,
 } from "../src/lib/model";
@@ -49,31 +48,18 @@ test("required fields, length, slug, image description, and technology limits", 
     0,
   );
 });
-test("editors own their posts; admin can edit across members", () => {
-  assert.equal(
-    editable(seed[0], { id: "someone-else", name: "other", role: "editor" }),
-    false,
-  );
-  assert.equal(
-    editable(seed[0], { id: "demo-editor", name: "member", role: "editor" }),
-    true,
-  );
-  assert.equal(
-    editable(seed[0], { id: "someone-else", name: "admin", role: "admin" }),
-    true,
-  );
-});
 test("images enforce MIME and 5MB boundary", () => {
   assert.equal(imageError({ size: 5242880, type: "image/png" }), "");
   assert.ok(imageError({ size: 5242881, type: "image/png" }));
   assert.ok(imageError({ size: 100, type: "image/svg+xml" }));
 });
 test("HTML preserves authoring elements but removes script, iframe, events and unsafe links", () => {
+  const markdownHtml = safeHtml("## 見出し\n\n**太字**\n\n- 項目");
+  assert.match(markdownHtml, /<h2>/);
+  assert.match(markdownHtml, /<strong>/);
+  assert.match(markdownHtml, /<li>/);
   const html = safeHtml(
-    '## 見出し\n\n**太字**\n\n- 項目\n\n<script>alert(1)</script><iframe src="https://evil.org"></iframe><img src="https://images.example.org/a.png" onerror="alert(1)"><a href="javascript:alert(1)">悪いリンク</a>',
+    '<script>alert(1)</script><iframe src="https://evil.org"></iframe><img src="https://images.example.org/a.png" onerror="alert(1)"><a href="javascript:alert(1)">悪いリンク</a>',
   );
-  assert.match(html, /<h2>/);
-  assert.match(html, /<strong>/);
-  assert.match(html, /<li>/);
   assert.doesNotMatch(html, /<script|<iframe|onerror|javascript:/);
 });
