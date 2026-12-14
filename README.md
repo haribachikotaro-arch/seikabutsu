@@ -95,6 +95,20 @@ npm run worker:dev
 
 WorkerのローカルSecretは`.dev.vars`に設定します。Workerのヘルスチェックは`GET /healthz`で確認できます。
 
+## 公開前の権限・埋め込み設定
+
+記事と成果物の編集・下書き閲覧は、投稿者本人または管理者に限ります。所有者情報のない旧投稿、お知らせ、グループ紹介は管理者が管理します。
+
+管理画面の埋め込み許可リストには、実際に使用する HTTPS オリジンを登録してください。登録されていない作品は別タブで開きます。
+
+`WORKER_API_URL` が指す D1 版 Worker を更新する場合は、先に既存の本番 D1 にスキーマを適用します。
+
+```bash
+npx wrangler d1 execute datadreamers --remote --file worker/schema.sql
+```
+
+初期の許可リストを環境変数で用意する場合は、D1 版 Worker では `EMBED_ORIGINS`、Next.js が認可を行う microCMS 接続では `NEXT_PUBLIC_EMBED_ORIGINS` に HTTPS オリジンをカンマ区切りで設定します。
+
 ## microCMSを接続する
 
 本番接続では、Next.jsからmicroCMSへ直接アクセスせず、Cloudflare Workerを経由します。

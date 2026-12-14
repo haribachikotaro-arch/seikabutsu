@@ -39,3 +39,8 @@ CREATE TABLE IF NOT EXISTS slugs (
   post_id TEXT NOT NULL,
   PRIMARY KEY(kind,slug)
 );
+
+CREATE TABLE IF NOT EXISTS site_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);

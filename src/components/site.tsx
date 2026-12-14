@@ -12,7 +12,13 @@ import ReactMarkdown from "react-markdown";
 import sanitizeHtml from "sanitize-html";
 import { seed } from "@/lib/seed";
 import { GROUP_SEEDS, type GroupProfile } from "@/lib/group-data";
-import { type Entry, type Member, type Kind, publicUrl } from "@/lib/model";
+import {
+  type Entry,
+  type Member,
+  type Kind,
+  publicUrl,
+  isDemoUrl,
+} from "@/lib/model";
 type RequestFn = (path: string, options?: RequestInit) => Promise<any>;
 const date = (s: string) =>
   s
@@ -25,11 +31,6 @@ const date = (s: string) =>
         .replaceAll("/", ".")
     : "—";
 const arrow = <span aria-hidden="true">↗</span>;
-function canEmbed(entry: Entry) {
-  if (!entry.appUrl) return false;
-  if (entry.appUrl.startsWith("/demos/")) return entry.displayMode === "iframe";
-  return entry.displayMode === "iframe" && publicUrl(entry.appUrl);
-}
 function RichBody({ content }: { content: string }) {
   if (!/<(p|h[1-5]|figure|img|ul|ol|blockquote|strong|em|br)\b/i.test(content))
     return <ReactMarkdown>{content}</ReactMarkdown>;
@@ -164,6 +165,7 @@ function Workspace({
 }) {
   const router = useRouter();
   const [entries, setEntries] = useState<Entry[]>(demo ? seed : []);
+  const [allowlist, setAllowlist] = useState<string[]>([]);
   const [groups, setGroups] = useState<GroupProfile[]>(GROUP_SEEDS);
   const [newsItems, setNewsItems] = useState<Record<string, any>[]>([]);
   const [member, setMember] = useState<Member | null>(null);
@@ -198,6 +200,7 @@ function Workspace({
     try {
       const result = await request("public");
       setEntries(result.entries);
+      setAllowlist(result.allowlist || []);
       setGroups(result.groups || GROUP_SEEDS);
       setNewsItems(result.news || []);
       setError("");
@@ -356,6 +359,8 @@ function Workspace({
         ) : section === "works" || section === "articles" ? (
           path[1] ? (
             <Detail
+              allowlist={allowlist}
+              demo={demo && localWrite}
               entry={published.find(
                 (e) => e.kind === section && e.slug === path[1],
               )}
@@ -488,19 +493,36 @@ function Workspace({
                     </button>
                   )}
                 </div>
-                {section === "studio" && path[1] === "groups" ? (
+                {section === "studio" &&
+                member.role === "admin" &&
+                path[1] === "groups" ? (
                   <GroupManager request={request} />
                 ) : section === "studio" &&
                   path[1] === "new" &&
                   path[2] === "news" ? (
-                  <NewsEditor request={request} />
+                  member.role === "admin" ? (
+                    <NewsEditor request={request} />
+                  ) : (
+                    <p>管理者権限が必要です。</p>
+                  )
                 ) : section === "studio" &&
                   path[1] === "edit" &&
                   path[2] === "news" ? (
-                  <NewsEditor key={path[3]} request={request} id={path[3]} />
+                  member.role === "admin" ? (
+                    <NewsEditor key={path[3]} request={request} id={path[3]} />
+                  ) : (
+                    <p>管理者権限が必要です。</p>
+                  )
                 ) : path[1] === "new" || path[1] === "edit" ? (
                   <EntryEditor
-                    renderPreview={(entry) => <Detail entry={entry} preview />}
+                    renderPreview={(entry) => (
+                      <Detail
+                        entry={entry}
+                        preview
+                        allowlist={allowlist}
+                        demo={demo && localWrite}
+                      />
+                    )}
                     key={path.join("/")}
                     kind={path[2] === "articles" ? "articles" : "works"}
                     id={path[1] === "edit" ? path[3] : undefined}
@@ -847,9 +869,13 @@ function Listing({ kind, entries }: { kind: Kind; entries: Entry[] }) {
 function Detail({
   entry: e,
   preview = false,
+  allowlist,
+  demo,
 }: {
   entry?: Entry;
   preview?: boolean;
+  allowlist: string[];
+  demo: boolean;
 }) {
   if (!e)
     return (
@@ -902,11 +928,26 @@ function Detail({
       <div className="prose">
         <RichBody content={e.content} />
       </div>
-      {e.kind === "works" && e.appUrl && <Launch entry={e} />}
+      {e.kind === "works" && e.appUrl && (
+        <Launch entry={e} allowlist={allowlist} demo={demo} />
+      )}
     </article>
   );
 }
-function Launch({ entry: e }: { entry: Entry }) {
+function Launch({
+  entry: e,
+  allowlist,
+  demo,
+}: {
+  entry: Entry;
+  allowlist: string[];
+  demo: boolean;
+}) {
+  const localDemo = demo && isDemoUrl(e.appUrl);
+  const external = publicUrl(e.appUrl);
+  const canEmbed =
+    e.displayMode === "iframe" &&
+    (localDemo || (external && allowlist.includes(new URL(e.appUrl).origin)));
   const [active, setActive] = useState(false);
   const [message, setMessage] = useState("");
   const [frameHeight, setFrameHeight] = useState(560);
@@ -923,6 +964,7 @@ function Launch({ entry: e }: { entry: Entry }) {
     );
     return () => clearTimeout(timer);
   }, [active]);
+  if (!external && !localDemo) return null;
   return (
     <section className="launch">
       <div className="section-line">
@@ -935,7 +977,7 @@ function Launch({ entry: e }: { entry: Entry }) {
       </div>
       <p>外部アプリの稼働状況によっては、表示に時間がかかることがあります。</p>
       <div className="actions">
-        {canEmbed(e) && (
+        {canEmbed && (
           <button
             className="button primary"
             onClick={() => {
@@ -955,7 +997,7 @@ function Launch({ entry: e }: { entry: Entry }) {
           別のタブで開く ↗
         </a>
       </div>
-      {active && (
+      {active && canEmbed && (
         <>
           <div className="embed-controls" aria-label="起動画面の表示設定">
             <label className="embed-slider">
@@ -1007,8 +1049,8 @@ function Launch({ entry: e }: { entry: Entry }) {
             src={e.appUrl}
             title={e.title + "の実行画面"}
             sandbox={
-              canEmbed(e)
-                ? "allow-scripts allow-forms allow-popups allow-downloads allow-same-origin"
+              localDemo
+                ? "allow-scripts allow-forms allow-popups allow-same-origin"
                 : "allow-scripts allow-forms allow-popups"
             }
             allowFullScreen
@@ -1208,6 +1250,7 @@ function Studio({
   refresh: () => Promise<void>;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [embedOrigins, setEmbedOrigins] = useState("");
   const [newsItems, setNewsItems] = useState<Record<string, any>[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [filter, setFilter] = useState("all");
@@ -1222,6 +1265,7 @@ function Studio({
           setEntries(d.entries);
           setMembers(d.members || []);
           setNewsItems(news.news || []);
+          if (admin) setEmbedOrigins((d.allowlist || []).join("\n"));
         })
         .catch((e) => setMessage(e.message)),
     [request, admin],
@@ -1283,12 +1327,16 @@ function Studio({
           <Link className="button" href="/studio/new/articles">
             ＋ 新しい記事を書く
           </Link>
-          <Link className="button" href="/studio/new/news">
-            ＋ お知らせを投稿
-          </Link>
-          <Link className="button" href="/studio/groups">
-            グループ紹介を編集
-          </Link>
+          {member.role === "admin" && (
+            <>
+              <Link className="button" href="/studio/new/news">
+                ＋ お知らせを投稿
+              </Link>
+              <Link className="button" href="/studio/groups">
+                グループ紹介を編集
+              </Link>
+            </>
+          )}
           <Link className="button" href="/studio/new/works">
             ＋ 成果物を投稿する
           </Link>
@@ -1309,6 +1357,40 @@ function Studio({
             権限管理
           </button>
         </div>
+      )}
+      {admin && member.role === "admin" && (
+        <form
+          className="allowlist-panel"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            try {
+              const origins = embedOrigins
+                .split(/[,\n]/)
+                .map((value) => value.trim().replace(/\/$/, ""))
+                .filter(Boolean);
+              const result = await request("allowlist", {
+                method: "PATCH",
+                body: JSON.stringify({ origins }),
+              });
+              setEmbedOrigins(result.allowlist.join("\n"));
+              setMessage("埋め込み許可リストを保存しました。");
+            } catch (error) {
+              setMessage((error as Error).message);
+            }
+          }}
+        >
+          <label htmlFor="embed-origins">
+            作品の埋め込みを許可する HTTPS オリジン（1行に1件）
+          </label>
+          <textarea
+            id="embed-origins"
+            value={embedOrigins}
+            onChange={(event) => setEmbedOrigins(event.target.value)}
+          />
+          <button className="button" type="submit">
+            許可リストを保存
+          </button>
+        </form>
       )}
       {message && (
         <p className="notice" role="status">

@@ -81,6 +81,10 @@ export function publicUrl(value: string): boolean {
     return false;
   }
 }
+export function isDemoUrl(value: string) {
+  return /^\/demos\/[a-z0-9/_-]+(?:\.html)?$/i.test(value);
+}
+
 export function validateEntry(
   data: Entry,
   publish = true,
@@ -135,7 +139,7 @@ export function validateEntry(
     if (
       (publish || data.appUrl) &&
       !publicUrl(data.appUrl) &&
-      !(demo && data.appUrl.startsWith("/demos/"))
+      !(demo && isDemoUrl(data.appUrl))
     )
       errors.appUrl =
         "公開先のHTTPS URLを入力してください。ローカル・内部IPは使えません。";

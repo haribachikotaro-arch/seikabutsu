@@ -16,6 +16,7 @@ import { marked } from "marked";
 import {
   validateEntry,
   imageError,
+  publicUrl,
   type Entry,
   type Member,
 } from "@/lib/model";
@@ -31,7 +32,29 @@ function requiresAdmin(path: string[], method: string) {
   const [resource] = path;
   return (
     ["admin", "members", "allowlist"].includes(resource) ||
+    (method !== "GET" && (resource === "news" || isGroupRoutePart(resource))) ||
     (method === "DELETE" && resource !== "demo-session")
+  );
+}
+
+function parseEmbedOrigins(input: unknown): string[] | null {
+  if (!Array.isArray(input)) return null;
+  const origins: string[] = [];
+  for (const value of input) {
+    if (typeof value !== "string") return null;
+    const origin = value.trim().replace(/\/$/, "");
+    if (!publicUrl(origin) || new URL(origin).origin !== origin) return null;
+    origins.push(origin);
+  }
+  return [...new Set(origins)];
+}
+
+function canEdit(entry: Entry, member: Member) {
+  return (
+    member.role === "admin" ||
+    (!entry.news &&
+      entry.groupName !== "お知らせ" &&
+      entry.clerkUserId === member.id)
   );
 }
 
@@ -842,7 +865,11 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
       cmsEntries("works", data),
       cmsEntries("articles", data),
     ]);
-    return NextResponse.json({ entries: [...works, ...articles] });
+    return NextResponse.json({
+      entries: [...works, ...articles].filter((entry) =>
+        canEdit(entry, member),
+      ),
+    });
   }
   if (route === "admin" && req.method === "GET") {
     const [works, articles] = await Promise.all([
@@ -857,12 +884,9 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
   }
   if (route === "allowlist" && req.method === "PATCH") {
     const body = await req.json();
-    const origins: string[] = Array.isArray(body.origins)
-      ? body.origins.map((v: unknown) => String(v).trim().replace(/\/$/, ""))
-      : [];
-    if (origins.some((v: string) => !/^https:\/\/[^/]+$/.test(v)))
-      return fail("HTTPSのOriginを入力してください。", 422);
-    data.allowlist = [...new Set(origins)];
+    const origins = parseEmbedOrigins(body?.origins);
+    if (!origins) return fail("HTTPSのOriginを入力してください。", 422);
+    data.allowlist = origins;
     await commit();
     return NextResponse.json({ allowlist: data.allowlist });
   }
@@ -918,6 +942,8 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
       );
     }
   }
+  if (existing && !canEdit(existing, member))
+    return fail("この投稿を編集する権限がありません。", 403);
   if (req.method === "DELETE") {
     if (!existing) return fail("投稿が見つかりません。", 404);
     await cmsRequest(`${kind}/${encodeURIComponent(path[1])}`, {
@@ -940,7 +966,9 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
     return fail("requestIdが不正です。");
 
   if (!existing) entry.clerkUserId = member.id;
-  const fields = validateEntry(entry, entry.status === "published", true);
+  if (member.role !== "admin" && (entry.news || entry.groupName === "お知らせ"))
+    return fail("管理者権限が必要です。", 403);
+  const fields = validateEntry(entry, entry.status === "published", demo);
   if (Object.keys(fields).length)
     return fail("入力内容を確認してください。", 422, fields);
   const body = await cmsPayload(entry, Boolean(existing));
@@ -965,7 +993,15 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
           kind === "works"
             ? duplicate?.["public-url"] === entry.appUrl
             : duplicate?.title === entry.title;
-        if (duplicate && !duplicate.publishedAt && sameContent) {
+        if (
+          duplicate &&
+          !duplicate.publishedAt &&
+          sameContent &&
+          canEdit(
+            cmsEntry(duplicate, kind, data.cmsAuthors?.[duplicate.id] || null),
+            member,
+          )
+        ) {
           existing = cmsEntry(
             duplicate,
             kind,
@@ -1193,7 +1229,7 @@ async function handleDemoRequest(
       return fail("管理者権限が必要です。", 403);
     if (route === "mine" && req.method === "GET")
       return NextResponse.json({
-        entries: data.entries,
+        entries: data.entries.filter((entry) => canEdit(entry, member)),
       });
     if (route === "admin" && req.method === "GET") {
       return NextResponse.json({
@@ -1204,16 +1240,9 @@ async function handleDemoRequest(
     }
     if (route === "allowlist" && req.method === "PATCH") {
       const body = await req.json();
-      const origins = Array.isArray(body.origins) ? body.origins : [];
-      const normalized: string[] = origins.map((v: unknown) =>
-        String(v).trim().replace(/\/$/, ""),
-      );
-      if (normalized.some((v: string) => !/^https:\/\/[^/]+$/.test(v)))
-        return fail(
-          "HTTPSのOrigin（例: https://example.com）だけを登録できます。",
-          422,
-        );
-      data.allowlist = [...new Set(normalized)];
+      const origins = parseEmbedOrigins(body?.origins);
+      if (!origins) return fail("HTTPSのOriginを入力してください。", 422);
+      data.allowlist = origins;
       await commit();
       return NextResponse.json({ allowlist: data.allowlist });
     }
@@ -1251,6 +1280,8 @@ async function handleDemoRequest(
     const existing = data.entries.find(
       (e) => e.id === path[1] && e.kind === path[0],
     );
+    if (existing && !canEdit(existing, member))
+      return fail("この投稿を編集する権限がありません。", 403);
     if (req.method === "DELETE") {
       if (!existing) return fail("投稿が見つかりません。", 404);
       data.entries.splice(data.entries.indexOf(existing), 1);
@@ -1292,7 +1323,16 @@ async function handleDemoRequest(
 
     if (!["published", "draft"].includes(entry.status))
       return fail("公開状態が不正です。");
-    const fields = validateEntry(entry, entry.status === "published", true);
+    if (
+      member.role !== "admin" &&
+      (entry.news || entry.groupName === "お知らせ")
+    )
+      return fail("管理者権限が必要です。", 403);
+    const fields = validateEntry(
+      entry,
+      entry.status === "published",
+      process.env.NODE_ENV === "development",
+    );
     if (Object.keys(fields).length)
       return fail("入力内容を確認してください。", 422, fields);
     if (

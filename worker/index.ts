@@ -25,6 +25,7 @@ export interface Env {
   MICROCMS_SERVICE: string;
   MICROCMS_API_KEY: string;
   MICROCMS_MANAGEMENT_API_KEY?: string;
+  EMBED_ORIGINS?: string;
 }
 const NEXT_SERVER_HEADER = "1";
 class ApiError extends Error {
@@ -458,22 +459,42 @@ async function cmsEntryPayload(env: Env, entry: Entry) {
   }
   return payload;
 }
-async function getEntry(env: Env, kind: Kind, id: string) {
+async function getEntry(
+  env: Env,
+  kind: Kind,
+  id: string,
+  publishedOnly = false,
+) {
   const raw = await cms(
     env,
-    `${kind}/${encodeURIComponent(id)}?status=published,draft`,
+    `${kind}/${encodeURIComponent(id)}${publishedOnly ? "" : "?status=published,draft"}`,
   );
   return decode(raw, kind);
 }
-async function listEntries(env: Env, where: string, values: unknown[] = []) {
+async function listEntries(
+  env: Env,
+  where: string,
+  values: unknown[] = [],
+  publishedOnly = false,
+) {
   const result = await env.DB.prepare(
     `SELECT id,kind FROM posts WHERE ${where} ORDER BY updated DESC LIMIT 100`,
   )
     .bind(...values)
     .all<{ id: string; kind: Kind }>();
   return await Promise.all(
-    result.results.map((r) => getEntry(env, r.kind, r.id)),
+    result.results.map((r) => getEntry(env, r.kind, r.id, publishedOnly)),
   );
+}
+async function embedOrigins(env: Env) {
+  const saved = await env.DB.prepare(
+    "SELECT value FROM site_settings WHERE key='embed_origins'",
+  ).first<string>("value");
+  if (saved !== null) return JSON.parse(saved) as string[];
+  return (env.EMBED_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 }
 function isGroupPart(value: string | undefined) {
   return value === "group" || value === "groups";
@@ -483,7 +504,12 @@ async function dispatch(req: Request, env: Env) {
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/");
   const route = parts.join("/");
   if (req.method === "GET" && parts[0] === "public") {
-    const entries = await listEntries(env, "status='published' AND version>0");
+    const entries = await listEntries(
+      env,
+      "status='published' AND version>0",
+      [],
+      true,
+    );
     const visible = entries.filter((e) => e.status === "published");
     if (parts[2]) {
       const entry = visible.find(
@@ -498,7 +524,7 @@ async function dispatch(req: Request, env: Env) {
     ]);
     return json({
       entries: parts[1] ? visible.filter((e) => e.kind === parts[1]) : visible,
-      allowlist: [],
+      allowlist: await embedOrigins(env),
       groups,
       news,
     });
@@ -533,10 +559,32 @@ async function dispatch(req: Request, env: Env) {
     return json({ member });
   if (
     (["admin", "members", "allowlist"].includes(parts[0]) ||
-      req.method === "DELETE") &&
+      req.method === "DELETE" ||
+      (req.method !== "GET" &&
+        (parts[0] === "news" || isGroupPart(parts[0])))) &&
     member.role !== "admin"
   ) {
     throw new ApiError(403, "管理者権限が必要です。");
+  }
+  if (route === "allowlist" && req.method === "PATCH") {
+    const { origins } = (await req.json()) as { origins?: unknown };
+    if (
+      !Array.isArray(origins) ||
+      origins.some(
+        (origin) =>
+          typeof origin !== "string" ||
+          !publicUrl(origin) ||
+          new URL(origin).origin !== origin,
+      )
+    )
+      throw new ApiError(422, "HTTPSのオリジンを入力してください。");
+    const allowlist = [...new Set<string>(origins)];
+    await env.DB.prepare(
+      "INSERT INTO site_settings(key,value) VALUES('embed_origins',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    )
+      .bind(JSON.stringify(allowlist))
+      .run();
+    return json({ allowlist });
   }
   if (isGroupPart(parts[0]) && ["POST", "PATCH"].includes(req.method)) {
     const collection = await cmsGroupsRaw(env);
@@ -564,7 +612,10 @@ async function dispatch(req: Request, env: Env) {
         });
     return json({ group: decodeGroup({ ...payload, ...result }, existing) });
   }
-  if (parts[0] === "news" && req.method === "POST") {
+  if (
+    (route === "news" && req.method === "POST") ||
+    (parts[0] === "news" && parts.length === 2 && req.method === "PATCH")
+  ) {
     const input = (await req.json()) as { title?: unknown; link?: unknown };
     const title = String(input.title || "").trim();
     const link = String(input.link || "").trim();
@@ -578,6 +629,17 @@ async function dispatch(req: Request, env: Env) {
       if (parsed.protocol !== "https:") throw new Error();
     } catch {
       throw new ApiError(422, "https:// から始まるリンクを入力してください。");
+    }
+    if (req.method === "PATCH") {
+      const endpoint = `articles/${encodeURIComponent(parts[1])}`;
+      const existing = await cms(env, endpoint);
+      if (!cmsText(existing.news).trim())
+        throw new ApiError(404, "お知らせが見つかりません。");
+      await cms(env, endpoint, {
+        method: "PATCH",
+        body: JSON.stringify({ title, news: link }),
+      });
+      return json({ ok: true });
     }
     const safeLink = link.replace(
       /[&<>\"]/g,
@@ -620,11 +682,17 @@ async function dispatch(req: Request, env: Env) {
   }
   if (route === "mine" && req.method === "GET")
     return json({
-      entries: await listEntries(env, "version>0"),
+      entries:
+        member.role === "admin"
+          ? await listEntries(env, "version>0")
+          : (
+              await listEntries(env, "version>0 AND owner=?", [member.id])
+            ).filter((entry) => !entry.news && entry.groupName !== "お知らせ"),
     });
   if (route === "admin" && req.method === "GET") {
     return json({
       entries: await listEntries(env, "version>0"),
+      allowlist: await embedOrigins(env),
     });
   }
   if (parts[0] === "members" && req.method === "PATCH") {
@@ -679,6 +747,13 @@ async function dispatch(req: Request, env: Env) {
         }>()
     : null;
   if (id && !index) throw new ApiError(404, "投稿が見つかりません。");
+  if (id && member.role !== "admin") {
+    if (index?.owner !== member.id)
+      throw new ApiError(403, "この投稿を編集する権限がありません。");
+    const existing = await getEntry(env, kind, id);
+    if (existing.news || existing.groupName === "お知らせ")
+      throw new ApiError(403, "管理者権限が必要です。");
+  }
   if (req.method === "DELETE" && id) {
     await cms(env, `${kind}/${encodeURIComponent(id)}`, { method: "DELETE" });
     await env.DB.batch([
@@ -707,6 +782,8 @@ async function dispatch(req: Request, env: Env) {
   const entry = { ...input.entry, kind };
   if (!["draft", "published"].includes(entry.status))
     throw new ApiError(422, "公開状態が不正です。");
+  if (member.role !== "admin" && (entry.news || entry.groupName === "お知らせ"))
+    throw new ApiError(403, "管理者権限が必要です。");
   const fields = validateEntry(entry, entry.status === "published");
   if (Object.keys(fields).length)
     throw new ApiError(422, "入力内容を確認してください。", fields);
@@ -747,6 +824,10 @@ async function dispatch(req: Request, env: Env) {
       409,
       "他の更新があります。入力をコピーし、再読込してから変更を確認してください。",
     );
+  const allowed =
+    entry.displayMode === "iframe" &&
+    publicUrl(entry.appUrl) &&
+    (await embedOrigins(env)).includes(new URL(entry.appUrl).origin);
   const postId = id || crypto.randomUUID();
   // Retain previous slug reservations so concurrent edits cannot claim the same URL.
   await env.DB.prepare(
@@ -814,9 +895,6 @@ async function dispatch(req: Request, env: Env) {
   }
   const previous = index ? await getEntry(env, kind, postId) : null;
   const now = new Date().toISOString();
-  const allowed =
-    entry.displayMode === "iframe" &&
-    (entry.appUrl.startsWith("/demos/") || publicUrl(entry.appUrl));
   const next: Entry = {
     ...entry,
     id: postId,
