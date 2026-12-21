@@ -1,0 +1,41 @@
+{
+  "name": "datadreamers",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname localhost",
+    "build": "next build",
+    "start": "next start --hostname localhost",
+    "typecheck": "tsc --noEmit",
+    "invite-code": "node scripts/generate-invite-hash.mjs",
+    "test": "tsx --test tests/*.test.ts",
+    "worker:dev": "wrangler dev",
+    "worker:deploy": "wrangler deploy",
+    "lint": "eslint src worker",
+    "test:ui": "node scripts/check-ui.mjs"
+  },
+  "dependencies": {
+    "@clerk/backend": "3.17.1",
+    "@clerk/nextjs": "7.9.1",
+    "marked": "^18.0.12",
+    "next": "16.5.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-markdown": "10.1.0",
+    "sanitize-html": "2.18.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261208.1",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "26.5.0",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@types/sanitize-html": "^2.16.1",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.5.1",
+    "prettier": "^3.9.6",
+    "tsx": "4.23.13",
+    "typescript": "6.0.3",
+    "wrangler": "4.173.1"
+  }
+}

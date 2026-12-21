@@ -1,0 +1,23 @@
+{
+	"name": "datadreamers-api",
+	"main": "worker/index.ts",
+	"compatibility_date": "2026-09-01",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "datadreamers",
+			"database_id": "f54d17d9-f373-44aa-836d-457a6efabde3",
+			"remote": true
+		}
+	],
+// SITE_ORIGIN is intentionally not a committed var: set it in `.dev.vars`
+// for local development and with `wrangler secret put SITE_ORIGIN` for
+// deploys. The Worker refuses requests while it is missing or invalid.
+"vars": {
+  "MICROCMS_SERVICE": "YOUR_SERVICE_ID",
+  "MICROCMS_SERVICE_ID": "YOUR_SERVICE_ID"
+}
+}

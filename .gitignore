@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.env*
+!.env.example
+.dev.vars
+.wrangler/
+.tools/
+tmp/
+# Local demo-mode uploads (written by the API in development only)
+public/uploads/
+tsconfig.tsbuildinfo
+
+node_modules*
+*.broken
