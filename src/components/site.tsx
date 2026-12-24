@@ -225,6 +225,11 @@ function Workspace({
       setError((e as Error).message);
     }
   }
+  const headerNavigation = {
+    scroll: false,
+    onNavigate: () => window.scrollTo({ top: 0, behavior: "instant" }),
+  };
+
   return (
     <>
       <a className="skip" href="#main">
@@ -233,6 +238,7 @@ function Workspace({
       <div className="site-header">
         <header className="header wrap">
           <Link
+              {...headerNavigation}
             className="brand"
             href="/"
             aria-label="DataDreamers トップページ"
@@ -244,12 +250,14 @@ function Workspace({
           </Link>
           <nav aria-label="メインナビゲーション">
             <Link
+              {...headerNavigation}
               aria-current={section === "works" ? "page" : undefined}
               href="/works"
             >
               成果物
             </Link>
             <Link
+              {...headerNavigation}
               aria-current={
                 section === "group" || section === "groups" ? "page" : undefined
               }
@@ -258,30 +266,35 @@ function Workspace({
               グループ
             </Link>
             <Link
+              {...headerNavigation}
               aria-current={section === "articles" ? "page" : undefined}
               href="/articles"
             >
               活動記事
             </Link>
             <Link
+              {...headerNavigation}
               aria-current={section === "about" ? "page" : undefined}
               href="/about"
             >
               私たちについて
             </Link>
             <Link
+              {...headerNavigation}
               href="/for-new-dreamers"
               aria-current={section === "for-new-dreamers" ? "page" : undefined}
             >
               新入生の方へ
             </Link>
             <Link
+              {...headerNavigation}
               href="/news"
               aria-current={section === "news" ? "page" : undefined}
             >
               お知らせ
             </Link>
             <Link
+              {...headerNavigation}
               href="/contact"
               aria-current={section === "contact" ? "page" : undefined}
             >
@@ -289,6 +302,7 @@ function Workspace({
             </Link>
           </nav>
           <Link
+              {...headerNavigation}
             className="studio-link"
             href={!portalReady ? "/studio" : member ? "/studio" : "/login"}
           >
@@ -347,7 +361,7 @@ function Workspace({
               <div className="eyebrow">DataDreamers メンバー専用</div>
               <h1>
                 {section === "login"
-                  ? "制作の続きを、ここから。"
+                  ? "メンバーログイン"
                   : "DataDreamersに参加する"}
               </h1>
               <p>記事や作品を投稿し、制作の過程を残しましょう。</p>
@@ -753,7 +767,7 @@ function Listing({ kind, entries }: { kind: Kind; entries: Entry[] }) {
         <h1>{kind === "works" ? "つくったもの。" : "つくる日々の、記録。"}</h1>
         <p>
           {kind === "works"
-            ? "アプリも、ゲームも、小さな実験も。気になる作品を、実際に触ってみてください。"
+            ? "メンバーが制作したアプリやゲームを紹介します。"
             : "うまくいったことも、つまずいたことも。学生メンバーの活動を綴ります。"}
         </p>
       </div>
@@ -934,12 +948,8 @@ function Launch({
   return (
     <section className="launch">
       <div className="section-line">
-        <h2>実際に、触ってみる。</h2>
-        <span>
-          {e.backendType === "ローカル限定"
-            ? "ローカル環境が必要です"
-            : "作品の実験台"}
-        </span>
+        <h2>作品を開く</h2>
+        {e.backendType === "ローカル限定" && <span>ローカル環境が必要です</span>}
       </div>
       <p>外部アプリの稼働状況によっては、表示に時間がかかることがあります。</p>
       <div className="actions">

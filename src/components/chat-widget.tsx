@@ -298,7 +298,6 @@ export default function ChatWidget({ nonce }: { nonce?: string }) {
             <div className="chat-brand">
               <div>
                 <strong>DataDreamers 相談窓口</strong>
-                <small>お気軽にご質問ください</small>
               </div>
             </div>
             <button

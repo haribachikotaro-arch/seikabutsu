@@ -20,7 +20,7 @@ export default async function Layout({
   // every route dynamically rendered, which nonces require.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const body = (
-    <html lang="ja">
+    <html lang="ja" data-scroll-behavior="smooth">
       <body>
         {children}
         <ChatWidget nonce={nonce} />
