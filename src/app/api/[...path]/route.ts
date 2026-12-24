@@ -52,6 +52,16 @@ function parseEmbedOrigins(input: unknown): string[] | null {
   return [...new Set(origins)];
 }
 
+/**
+ * The author name is decided by the server, never taken from the request body:
+ * new posts and the author's own edits use their profile name; anyone else
+ * editing (an admin) keeps the existing author name.
+ */
+function serverAuthorName(member: Member, existing: Entry | null | undefined) {
+  if (!existing || existing.clerkUserId === member.id) return member.name;
+  return existing.authorName;
+}
+
 function canEdit(entry: Entry, member: Member) {
   return (
     member.role === "admin" ||
@@ -960,6 +970,7 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
     return fail("公開状態が不正です。", 422);
 
   if (!existing) entry.clerkUserId = member.id;
+  entry.authorName = serverAuthorName(member, existing);
   if (member.role !== "admin" && isNewsEntry(entry))
     return fail("管理者権限が必要です。", 403);
   const fields = validateEntry(entry, entry.status === "published", demo);
@@ -1009,7 +1020,7 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
             await cmsPublishDraft(kind, existing.id);
         } else {
           return fail(
-            "このslugはmicroCMSですでに使われています。既存の公開記事を更新する場合は、投稿一覧から編集してください。",
+            "このURLスラッグはmicroCMSですでに使われています。既存の公開記事を更新する場合は、投稿一覧から編集してください。",
             409,
             { slug: "使用済みのslugです。" },
           );
@@ -1030,7 +1041,7 @@ async function handleMicroCms(req: NextRequest, path: string[], route: string) {
       { method: "PATCH", body: JSON.stringify(body) },
     );
   const id = saved?.id || existing?.id;
-  if (!existing) {
+  if (!existing || existing.clerkUserId === member.id) {
     data.cmsAuthors ||= {};
     data.cmsAuthors[id] = {
       id: member.id,
@@ -1295,6 +1306,7 @@ async function handleDemoRequest(
       return fail("投稿が見つかりません。", 404);
     const input = await req.json();
     const entry = { ...input.entry, kind: path[0] } as Entry;
+    entry.authorName = serverAuthorName(member, existing);
     const hash = sign(
       JSON.stringify({
         route,
@@ -1338,7 +1350,7 @@ async function handleDemoRequest(
           e.id !== existing?.id,
       )
     )
-      return fail("このslugはすでに使われています。", 409, {
+      return fail("このURLスラッグはすでに使われています。別の文字列にしてください。", 409, {
         slug: "別のslugを指定してください。",
       });
     const now = new Date().toISOString();

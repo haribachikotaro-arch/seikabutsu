@@ -509,12 +509,14 @@ export default function EntryEditor({
       setBusy(false);
     }
   }
-  async function save(publish: boolean) {
+  async function save(publish: boolean, auto = false) {
     const next = {
       ...entry,
       status: publish ? ("published" as const) : ("draft" as const),
     };
     const fields = validateEntry(next, publish, demo);
+    // Auto-save on "次へ" is best effort: skip quietly when the draft can't be saved yet.
+    if (auto && Object.keys(fields).length) return;
     setErrors(fields);
     if (Object.keys(fields).length) {
       setSection("all");
@@ -536,7 +538,13 @@ export default function EntryEditor({
       setEntry(result.entry);
       setSaved(true);
       setRequestId("");
-      setMessage(publish ? "公開しました。" : "下書きを保存しました。");
+      setMessage(
+        publish
+          ? "公開しました。"
+          : auto
+            ? "下書きを自動保存しました。"
+            : "下書きを保存しました。",
+      );
       await refresh();
     } catch (e) {
       const err = e as Error & { fields?: Record<string, string> };
@@ -562,6 +570,9 @@ export default function EntryEditor({
       return;
     }
     if (nextStep) {
+      // Auto-save as a draft, but never unpublish a published entry or resave unchanged data.
+      if (entry.status !== "published" && !(saved && entry.id))
+        void save(false, true);
       setSection(nextStep.id);
       window.requestAnimationFrame(() => {
         document.querySelector(".editor-body")?.scrollIntoView({
@@ -612,7 +623,7 @@ export default function EntryEditor({
       <span id={"help-" + key} className={errors[key] ? "field-error" : "hint"}>
         {errors[key] ||
           (key === "slug"
-            ? "半角小文字・数字・ハイフン。公開ページのURLに使います。"
+            ? `公開ページのURLの末尾になる文字列です。半角の英小文字・数字・ハイフン（-）だけ使えます。例：my-first-app → /${kind}/my-first-app`
             : key === "appUrl"
               ? "https:// から始まる公開URL"
               : "")}
@@ -707,14 +718,29 @@ export default function EntryEditor({
                   true,
                   120,
                 )}
-                {field("slug", "slug", true, 100)}
+                {field("slug", "URLスラッグ", true, 100)}
                 {field("description", "短い概要", true, 240, "textarea")}
-                {field(
-                  "authorName",
-                  kind === "works" ? "制作者名" : "投稿者名",
-                  true,
-                  80,
-                )}
+                <div className="field">
+                  <span>{kind === "works" ? "制作者名" : "投稿者名"}</span>
+                  <input
+                    id="field-authorName"
+                    value={entry.authorName}
+                    readOnly
+                    aria-readonly="true"
+                    aria-describedby="help-authorName"
+                  />
+                  <span id="help-authorName" className="hint">
+                    {!entry.id || entry.clerkUserId === member.id ? (
+                      <>
+                        プロフィールのユーザー名が自動で入ります。変更は
+                        <Link href="/studio/profile">プロフィール設定</Link>
+                        から行えます。
+                      </>
+                    ) : (
+                      "他のメンバーの投稿のため、投稿者名は変更されません。"
+                    )}
+                  </span>
+                </div>
                 {field("category", "カテゴリ", false, 40)}
                 <label className="field" htmlFor="field-groupName">
                   <span>グループ名</span>
@@ -751,7 +777,7 @@ export default function EntryEditor({
                 <h2>紹介内容</h2>
                 <div className="field">
                   <label htmlFor="eyecatch">
-                    アイキャッチ <small>必須</small>
+                    サムネイル <small>必須</small>
                   </label>
                   <input
                     id="eyecatch"

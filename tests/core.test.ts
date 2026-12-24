@@ -19,6 +19,11 @@ import worker, {
   workerSiteOrigin,
   type Env,
 } from "../worker/index";
+import {
+  displayNameError,
+  normalizeDisplayName,
+  profileImageError,
+} from "../src/lib/profile";
 test("public URLs reject internal addresses, alternate numeric forms, credentials, and dangerous schemes", () => {
   for (const url of [
     "http://example.org",
@@ -220,4 +225,33 @@ test("Worker requires the shared secret, compared via fixed-length digests", asy
     Authorization: authorization,
   });
   assert.equal(foreign.status, 403);
+});
+
+test("profile display names reject impersonation, contact details and hidden characters", async () => {
+  assert.equal(displayNameError("みふぃ"), null);
+  assert.equal(displayNameError("Taro Yamada"), null);
+  assert.equal(normalizeDisplayName("  ＴＡＲＯ   山田 "), "TARO 山田");
+  for (const bad of [
+    "",
+    "a".repeat(31),
+    "DataDreamers運営",
+    "管理者です",
+    "A d m i n",
+    "student@st.example.ac.jp",
+    "https://evil.example",
+    "<script>",
+    "名前[or]",
+    "名前\u202e",
+    "ゼロ\u200b幅",
+  ])
+    assert.ok(displayNameError(bad), bad);
+  const png = new Blob(
+    [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+    { type: "image/png" },
+  );
+  assert.equal(await profileImageError(png), null);
+  const fakePng = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
+  assert.ok(await profileImageError(fakePng));
+  const svg = new Blob(["<svg/>"], { type: "image/svg+xml" });
+  assert.ok(await profileImageError(svg));
 });

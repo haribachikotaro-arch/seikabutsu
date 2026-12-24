@@ -10,6 +10,7 @@ import {
   verifyInviteSessionToken,
 } from "./invite-session";
 import type { Member } from "./model";
+import { storedDisplayName } from "./profile";
 
 export async function getPortalMember(
   request: Request,
@@ -37,8 +38,12 @@ export async function getPortalMember(
 
   return {
     id: user.id,
+    // Never fall back to the email address: it would be published as the author name.
     name:
-      [user.firstName, user.lastName].filter(Boolean).join(" ") || access.email,
+      storedDisplayName(user.publicMetadata) ||
+      [user.firstName, user.lastName].filter(Boolean).join(" ") ||
+      "メンバー",
     role: access.role,
+    imageUrl: user.hasImage ? user.imageUrl : "",
   };
 }

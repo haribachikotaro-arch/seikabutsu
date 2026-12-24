@@ -3,6 +3,7 @@
 import { useClerk, useSignIn } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
+import PasswordInput from "./password-input";
 
 const failureMessage = "パスワードまたは秘密の暗号が正しくありません。";
 
@@ -112,8 +113,7 @@ export default function AuthenticationLogin() {
       </label>
       <label>
         パスワード
-        <input
-          type="password"
+        <PasswordInput
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           autoComplete="current-password"
@@ -122,8 +122,7 @@ export default function AuthenticationLogin() {
       </label>
       <label>
         秘密の暗号
-        <input
-          type="password"
+        <PasswordInput
           value={code}
           onChange={(event) => setCode(event.target.value)}
           autoComplete="one-time-code"
