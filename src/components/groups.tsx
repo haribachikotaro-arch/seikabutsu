@@ -127,7 +127,6 @@ export function GroupPages({
               alt={group.name}
             />
             <div>
-              <span className="eyebrow">DATADREAMERS GROUP</span>
               <h1>{group.name}</h1>
               <p>{group.catchphrase}</p>
             </div>
@@ -187,7 +186,6 @@ function GroupDirectory({ groups }: { groups: GroupProfile[] }) {
   return (
     <section className="groups-directory">
       <div className="group-directory-intro">
-        <span className="eyebrow">OUR GROUPS</span>
         <h1>グループ紹介</h1>
         <p>関心のあるテーマから、DataDreamersの活動を見つけてください。</p>
       </div>
@@ -302,7 +300,6 @@ export function GroupManager({ request }: { request: RequestFn }) {
     <section className="group-manager">
       <div className="studio-heading">
         <div>
-          <div className="eyebrow">CMS CONTENT</div>
           <h1>グループ紹介の編集</h1>
         </div>
       </div>
@@ -449,7 +446,6 @@ export function NewsPage({ items }: { items: Record<string, any>[] }) {
   const news = [...cmsItems, ...archive];
   return (
     <section className="cms-news-page">
-      <span className="eyebrow">NEWS</span>
       <h1>お知らせ</h1>
       <p>DataDreamersからのお知らせです。</p>
       {news.length ? (
@@ -530,7 +526,6 @@ export function NewsEditor({
     <form className="news-editor" onSubmit={(event) => void submit(event)}>
       <div className="studio-heading">
         <div>
-          <div className="eyebrow">NEWS</div>
           <h1>お知らせを{id ? "編集" : "投稿"}</h1>
         </div>
       </div>

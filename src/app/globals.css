@@ -2053,22 +2053,6 @@ main .embed-slider input[type="range"] {
     transform: translateY(0);
   }
 }
-main .intro h1,
-main .page-heading h1,
-main .detail-heading h1,
-main .about-page h1,
-main .auth-page h1,
-main .studio-heading h1 {
-  animation: editorial-rise 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-main .intro p,
-main .page-heading p,
-main .detail-heading > p,
-main .feature-caption,
-main .article-list,
-main .listing {
-  animation: editorial-rise 0.72s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
 main .featured-image,
 main .work-item > a:first-child,
 main .article-row > a {
@@ -2087,7 +2071,6 @@ main .article-row .cover {
 main .featured-image:hover .cover,
 main .work-item:hover .cover,
 main .article-row:hover .cover {
-  transform: scale(1.025);
   filter: saturate(1);
 }
 main .work-item h2 span,
@@ -2113,9 +2096,6 @@ main .preview-panel {
 }
 main .button {
   border-radius: 2px;
-}
-main .button:hover {
-  transform: translateY(-1px);
 }
 main input:not([type="file"]):not([type="range"]),
 main textarea,
@@ -2643,7 +2623,6 @@ main .editor-actions {
 .back-to-top:hover {
   background: #111;
   color: #fff;
-  transform: translateY(-2px);
 }
 .back-to-top span {
   font-size: 9px;
@@ -3046,7 +3025,6 @@ main .tech span {
   height: 100%;
   object-fit: cover;
   z-index: -2;
-  animation: official-pan 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .official-hero:after {
   content: "";
@@ -3248,9 +3226,6 @@ main .official-hero h1 {
   object-fit: contain;
   transition: transform 0.5s ease;
 }
-.official-activity:hover img {
-  transform: scale(1.025);
-}
 .official-section dt {
   font-weight: 700;
   padding-top: 20px;
@@ -3367,7 +3342,6 @@ main .official-hero h1 {
 }
 .group-directory-card:hover {
   color: #07508a;
-  transform: translateY(-4px);
 }
 .group-card-image {
   height: 220px;
@@ -3380,9 +3354,6 @@ main .official-hero h1 {
   height: 100%;
   object-fit: cover;
   transition: transform 0.35s ease;
-}
-.group-directory-card:hover img {
-  transform: scale(1.04);
 }
 .group-card-image > span {
   position: absolute;
@@ -3931,9 +3902,6 @@ main .work-item {
   min-width: 0;
   transition: transform 0.2s ease;
 }
-main .work-item:hover {
-  transform: translateY(-3px);
-}
 main .work-item-footer {
   display: flex;
   flex-wrap: wrap;
@@ -4202,7 +4170,6 @@ main .editor-step-status[aria-label="蜈･蜉帶ｸ医∩"] {
     box-shadow 0.2s;
 }
 .chat-launcher:hover {
-  transform: translateY(-2px);
   box-shadow: 0 14px 28px rgba(93, 43, 201, 0.4);
 }
 .chat-launcher svg {
@@ -4503,7 +4470,6 @@ main .editor-step-status[aria-label="蜈･蜉帶ｸ医∩"] {
     background 0.3s;
 }
 .chat-launcher:hover {
-  transform: translateY(-3px);
   background: #111;
 }
 .chat-launcher.is-open {
@@ -4554,9 +4520,6 @@ main .editor-step-status[aria-label="蜈･蜉帶ｸ医∩"] {
 .chat-launcher svg {
   width: 31px;
   height: 31px;
-}
-.chat-panel {
-  animation: chat-panel-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes chat-panel-in {
   from {
@@ -4644,9 +4607,6 @@ textarea:focus-visible {
 /* Keep the launcher upright and morph its glyph after the speech bubble fades. */
 .chat-launcher {
   transform: none;
-}
-.chat-launcher:hover {
-  transform: translateY(-3px);
 }
 .chat-launcher.is-open,
 .chat-launcher.is-open:hover {
@@ -4876,15 +4836,13 @@ textarea:focus-visible {
   transition:
     color 0.2s ease,
     background-color 0.2s ease,
-    border-color 0.2s ease,
-    transform 0.2s ease;
+    border-color 0.2s ease;
 }
 .footer-social a:hover,
 .footer-social a:focus-visible {
   color: #082948;
   background: #a8e6ee;
   border-color: #a8e6ee;
-  transform: translateY(-3px);
 }
 .footer-social svg {
   width: 17px;
