@@ -104,6 +104,15 @@ export default function ChatWidget({ nonce }: { nonce?: string }) {
   const [expanded, setExpanded] = useState(false);
   const [inFooter, setInFooter] = useState(false);
   const [input, setInput] = useState("");
+  // On touch keyboards Enter inserts a newline; sending is done with the button.
+  const [touchInput, setTouchInput] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(pointer: coarse)");
+    const update = () => setTouchInput(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -399,6 +408,7 @@ export default function ChatWidget({ nonce }: { nonce?: string }) {
               onKeyDown={(e) => {
                 if (
                   e.key === "Enter" &&
+                  !touchInput &&
                   !e.shiftKey &&
                   !e.nativeEvent.isComposing
                 ) {
@@ -411,7 +421,11 @@ export default function ChatWidget({ nonce }: { nonce?: string }) {
               rows={1}
             />
             <div className="chat-composer-footer">
-              <span>Enterで送信・Shift + Enterで改行</span>
+              <span>
+                {touchInput
+                  ? "改行で次の行へ・↑ボタンで送信"
+                  : "Enterで送信・Shift + Enterで改行"}
+              </span>
               <button
                 type="submit"
                 disabled={!input.trim() || busy}

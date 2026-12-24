@@ -7,7 +7,8 @@ import AuthenticationSignup from "./authentication-signup";
 import EntryEditor from "./entry-editor";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useCallback } from "react";
-import { SignIn, useAuth, UserButton } from "@clerk/nextjs";
+import { SignIn, useAuth } from "@clerk/nextjs";
+import { AccountMenu, ProfileSettings } from "./profile";
 import ReactMarkdown from "react-markdown";
 import { RICH_HTML_PATTERN, sanitizeRichHtml } from "@/lib/rich-html";
 import { seed } from "@/lib/seed";
@@ -19,6 +20,7 @@ import {
   publicUrl,
   isDemoUrl,
 } from "@/lib/model";
+import PasswordInput from "./password-input";
 type RequestFn = (path: string, options?: RequestInit) => Promise<any>;
 const date = (s: string) =>
   s
@@ -181,8 +183,19 @@ function Workspace({
   }, [refresh]);
   useEffect(() => {
     let cancelled = false;
-    if (demo || !authReady) {
-      setMemberLoading(!demo);
+    if (demo) {
+      // Restore the demo member from the signed demo cookie after navigation or reload.
+      void request("me")
+        .then((d) => {
+          if (!cancelled && d.member) setMember(d.member);
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (!authReady) {
+      setMemberLoading(true);
       return () => {
         cancelled = true;
       };
@@ -295,21 +308,33 @@ function Workspace({
             </Link>
             <Link
               {...headerNavigation}
+              className="nav-contact"
               href="/contact"
               aria-current={section === "contact" ? "page" : undefined}
             >
               お問い合わせ
             </Link>
           </nav>
+          {/* Mobile only: takes the member-login slot so the nav fits without scrolling. */}
           <Link
               {...headerNavigation}
-            className="studio-link"
+            className="studio-link mobile-contact"
+            href="/contact"
+            aria-current={section === "contact" ? "page" : undefined}
+          >
+            お問い合わせ
+          </Link>
+          <Link
+              {...headerNavigation}
+            className={
+              "studio-link" + (portalReady && !member ? " member-login" : "")
+            }
             href={!portalReady ? "/studio" : member ? "/studio" : "/login"}
           >
             {!portalReady || member ? "投稿スタジオ" : "メンバーログイン"}{" "}
             <span>↗</span>
           </Link>
-          {!demo && authReady && signedIn && <UserButton />}
+          {!demo && authReady && signedIn && <AccountMenu member={member} />}
         </header>
       </div>
       <main id="main" className={"wrap " + (privatePage ? "workspace" : "")}>
@@ -457,6 +482,16 @@ function Workspace({
                       管理画面
                     </Link>
                   )}
+                  <Link
+                    href="/studio/profile"
+                    aria-current={
+                      section === "studio" && path[1] === "profile"
+                        ? "page"
+                        : undefined
+                    }
+                  >
+                    プロフィール設定
+                  </Link>
                   <span>
                     {member.name} ·{" "}
                     {member.role === "admin" ? "管理者" : "編集者"}
@@ -473,9 +508,16 @@ function Workspace({
                     </button>
                   )}
                 </div>
-                {section === "studio" &&
-                member.role === "admin" &&
-                path[1] === "groups" ? (
+                {section === "studio" && path[1] === "profile" ? (
+                  <ProfileSettings
+                    member={member}
+                    request={request}
+                    demo={demo}
+                    onChange={setMember}
+                  />
+                ) : section === "studio" &&
+                  member.role === "admin" &&
+                  path[1] === "groups" ? (
                   <GroupManager request={request} />
                 ) : section === "studio" &&
                   path[1] === "new" &&
@@ -1091,8 +1133,7 @@ function JoinOrLogin({
           </p>
           <label>
             秘密の暗号
-            <input
-              type="password"
+            <PasswordInput
               value={code}
               onChange={(e) => setCode(e.target.value)}
               required
@@ -1249,6 +1290,10 @@ function Studio({
   useEffect(() => {
     void load();
   }, [load]);
+  // News has no draft state: every saved item is published, so follow the same filter tabs.
+  const newsMatches = (item: Record<string, any>) =>
+    (filter === "all" || (item.status || "published") === filter) &&
+    String(item.title || "").includes(query);
   async function unpublish(e: Entry) {
     if (
       !confirm(
@@ -1554,7 +1599,7 @@ function Studio({
                 </thead>
                 <tbody>
                   {newsItems
-                    .filter((item) => String(item.title || "").includes(query))
+                    .filter(newsMatches)
                     .map((item) => (
                       <tr key={`news-${item.id}`}>
                         <td>{item.title}</td>
@@ -1579,9 +1624,9 @@ function Studio({
                     ))}
                 </tbody>
               </table>
-              {!newsItems.some((item) =>
-                String(item.title || "").includes(query),
-              ) && <p className="empty">お知らせはありません。</p>}
+              {!newsItems.some(newsMatches) && (
+                <p className="empty">該当するお知らせはありません。</p>
+              )}
             </div>
           </section>
         </>

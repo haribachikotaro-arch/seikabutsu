@@ -27,7 +27,12 @@ export type Entry = {
   publishedAt: string;
   version: number;
 };
-export type Member = { id: string; name: string; role: Role };
+export type Member = {
+  id: string;
+  name: string;
+  role: Role;
+  imageUrl?: string;
+};
 export const emptyEntry = (kind: Kind): Entry => ({
   id: "",
   kind,
@@ -102,7 +107,7 @@ export function validateEntry(
   const errors: Record<string, string> = {};
   for (const [key, max, label] of [
     ["title", 120, "タイトル"],
-    ["slug", 100, "slug"],
+    ["slug", 100, "URLスラッグ"],
     ["description", 240, "概要"],
     ["authorName", 80, "投稿者名"],
     ["category", 40, "カテゴリ"],
@@ -125,7 +130,7 @@ export function validateEntry(
       errors[key] = `${label}に「[」「]」や制御文字は使えません。`;
   }
   if (data.slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.slug))
-    errors.slug = "半角小文字・数字・ハイフンで入力してください。";
+    errors.slug = "URLスラッグは半角の英小文字・数字・ハイフン（-）で入力してください。";
   if (publish && !data.content?.trim())
     errors.content = "本文を入力してください。";
   if (data.content?.length > 100000)
@@ -136,7 +141,7 @@ export function validateEntry(
   )
     errors.groupName = "グループ名は80文字以下で入力してください。";
   if (publish && !data.eyecatch)
-    errors.eyecatch = "アイキャッチ画像を選んでください。";
+    errors.eyecatch = "サムネイル画像を選んでください。";
   if (
     data.eyecatch &&
     !(demo && data.eyecatch.startsWith("/")) &&

@@ -3,6 +3,7 @@
 import { useClerk, useSignUp } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import PasswordInput from "./password-input";
 
 const schoolDomain = "@st.kanazawa-it.ac.jp";
 
@@ -108,8 +109,7 @@ export default function AuthenticationSignup() {
           </label>
           <label>
             パスワード
-            <input
-              type="password"
+            <PasswordInput
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="new-password"
@@ -119,8 +119,7 @@ export default function AuthenticationSignup() {
           </label>
           <label>
             パスワード（確認）
-            <input
-              type="password"
+            <PasswordInput
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
               autoComplete="new-password"
