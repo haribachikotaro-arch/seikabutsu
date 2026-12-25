@@ -4,7 +4,7 @@ import {
   getInviteSessionSecret,
 } from "./auth-config";
 import { authorizePortalUser } from "./authorization";
-import { getClerkSession } from "./clerk-session";
+import { getClerkSession, type ClerkSession } from "./clerk-session";
 import {
   INVITE_SESSION_COOKIE,
   verifyInviteSessionToken,
@@ -14,12 +14,13 @@ import { storedDisplayName } from "./profile";
 
 export async function getPortalMember(
   request: Request,
+  verifiedSession?: ClerkSession,
 ): Promise<Member | null> {
   // Fail closed when the dedicated invite-session key is not configured.
   const inviteSecret = getInviteSessionSecret();
   if (!inviteSecret) return null;
 
-  const session = await getClerkSession(request);
+  const session = verifiedSession ?? await getClerkSession(request);
   if (!session) return null;
 
   const { user, sessionId } = session;

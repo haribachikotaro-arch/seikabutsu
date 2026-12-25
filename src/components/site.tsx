@@ -1,5 +1,6 @@
-"use client";
+﻿"use client";
 import Link from "next/link";
+import Pagination from "./pagination";
 import OfficialPage, { OfficialIntro } from "./official";
 import { GroupManager, GroupPages, NewsEditor, NewsPage } from "./groups";
 import AuthenticationLogin from "./authentication-login";
@@ -103,43 +104,79 @@ function Tags({ entry }: { entry: Entry }) {
     </div>
   );
 }
-export default function Site(props: {
+type PublicContent = {
+  entries: Entry[];
+  allowlist?: string[];
+  groups?: GroupProfile[];
+  news?: Record<string, any>[];
+};
+
+type SiteProps = {
   path: string[];
   demo: boolean;
   localWrite: boolean;
-}) {
+  initialPublic?: PublicContent;
+  initialMember: Member | null;
+  initialSessionId: string | null;
+};
+
+function withDemoImages(entries: Entry[]) {
+  return entries.map((entry) =>
+    /^demo-(?:ai-platform|ai-product|administration|finance|sports|competition)-(?:works|articles)-(?:[1-9]|10)$/.test(entry.slug)
+      ? { ...entry, eyecatch: `/images/demo/${entry.slug}.webp` }
+      : entry,
+  );
+}
+
+export default function Site(props: SiteProps) {
   return props.demo ? <Workspace {...props} /> : <Connected {...props} />;
 }
-function Connected(props: {
-  path: string[];
-  demo: boolean;
-  localWrite: boolean;
-}) {
-  const { isLoaded, isSignedIn } = useAuth();
-  return <Workspace {...props} authReady={isLoaded} signedIn={!!isSignedIn} />;
+function Connected(props: SiteProps) {
+  const { isLoaded, isSignedIn, sessionId } = useAuth();
+  return (
+    <Workspace
+      {...props}
+      authReady={isLoaded}
+      signedIn={isLoaded ? isSignedIn : Boolean(props.initialSessionId)}
+      sessionId={isLoaded ? sessionId : props.initialSessionId}
+    />
+  );
 }
 function Workspace({
   path,
   demo,
   localWrite,
   signedIn,
+  sessionId,
   authReady = true,
-}: {
-  path: string[];
-  demo: boolean;
-  localWrite: boolean;
+  initialPublic,
+  initialMember,
+}: SiteProps & {
   signedIn?: boolean;
+  sessionId?: string | null;
   authReady?: boolean;
 }) {
   const router = useRouter();
-  const [entries, setEntries] = useState<Entry[]>(demo ? seed : []);
-  const [allowlist, setAllowlist] = useState<string[]>([]);
-  const [groups, setGroups] = useState<GroupProfile[]>(GROUP_SEEDS);
-  const [newsItems, setNewsItems] = useState<Record<string, any>[]>([]);
-  const [member, setMember] = useState<Member | null>(null);
+  const [entries, setEntries] = useState<Entry[]>(() =>
+    initialPublic ? withDemoImages(initialPublic.entries) : demo ? seed : [],
+  );
+  const [allowlist, setAllowlist] = useState(initialPublic?.allowlist ?? []);
+  const [groups, setGroups] = useState(initialPublic?.groups ?? GROUP_SEEDS);
+  const [newsItems, setNewsItems] = useState(initialPublic?.news ?? []);
+  const [signingIn, setSigningIn] = useState(false);
+  const [member, setMember] = useState<Member | null>(initialMember);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<"posts" | "groups" | null>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 8);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
   const [memberLoading, setMemberLoading] = useState(!demo);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(!demo);
+  const [loading, setLoading] = useState(!demo && !initialPublic);
   const request: RequestFn = useCallback(async (url, options = {}) => {
     const res = await fetch("/api/" + url, {
       ...options,
@@ -167,7 +204,7 @@ function Workspace({
   const refresh = useCallback(async () => {
     try {
       const result = await request("public");
-      setEntries(result.entries);
+      setEntries(withDemoImages(result.entries));
       setAllowlist(result.allowlist || []);
       setGroups(result.groups || GROUP_SEEDS);
       setNewsItems(result.news || []);
@@ -179,8 +216,16 @@ function Workspace({
     }
   }, [request]);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (!initialPublic) {
+      void refresh();
+      return;
+    }
+    setEntries(withDemoImages(initialPublic.entries));
+    setAllowlist(initialPublic.allowlist ?? []);
+    setGroups(initialPublic.groups ?? GROUP_SEEDS);
+    setNewsItems(initialPublic.news ?? []);
+    setLoading(false);
+  }, [initialPublic, refresh]);
   useEffect(() => {
     let cancelled = false;
     if (demo) {
@@ -194,7 +239,7 @@ function Workspace({
         cancelled = true;
       };
     }
-    if (!authReady) {
+    if (!authReady || signingIn) {
       setMemberLoading(true);
       return () => {
         cancelled = true;
@@ -221,10 +266,12 @@ function Workspace({
     return () => {
       cancelled = true;
     };
-  }, [authReady, demo, request, signedIn]);
+  }, [authReady, demo, request, signedIn, signingIn]);
   const section = path[0] || "home";
   const privatePage = ["studio", "admin"].includes(section);
   const portalReady = demo || (authReady && !memberLoading);
+  const hasStudioAccess = demo ? !!member : signedIn === true;
+  const showLoginLink = !demo && authReady && signedIn === false;
   const published = entries.filter((e) => e.status === "published");
   async function enterAdminDemo() {
     try {
@@ -240,7 +287,11 @@ function Workspace({
   }
   const headerNavigation = {
     scroll: false,
-    onNavigate: () => window.scrollTo({ top: 0, behavior: "instant" }),
+    onNavigate: () => {
+      setMobileMenuOpen(false);
+      setOpenMenu(null);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    },
   };
 
   return (
@@ -248,10 +299,17 @@ function Workspace({
       <a className="skip" href="#main">
         本文へ移動
       </a>
-      <div className="site-header">
+      <div
+        className={scrolled ? "site-header is-scrolled" : "site-header"}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse" && window.matchMedia("(min-width: 901px)").matches) {
+            setOpenMenu(null);
+          }
+        }}
+      >
         <header className="header wrap">
           <Link
-              {...headerNavigation}
+            {...headerNavigation}
             className="brand"
             href="/"
             aria-label="DataDreamers トップページ"
@@ -261,82 +319,160 @@ function Workspace({
               DataDreamers<small>学生の制作と、活動の記録</small>
             </span>
           </Link>
-          <nav aria-label="メインナビゲーション">
-            <Link
-              {...headerNavigation}
-              aria-current={section === "works" ? "page" : undefined}
-              href="/works"
-            >
-              成果物
-            </Link>
-            <Link
-              {...headerNavigation}
-              aria-current={
-                section === "group" || section === "groups" ? "page" : undefined
-              }
-              href="/group"
-            >
-              グループ
-            </Link>
-            <Link
-              {...headerNavigation}
-              aria-current={section === "articles" ? "page" : undefined}
-              href="/articles"
-            >
-              活動記事
-            </Link>
-            <Link
-              {...headerNavigation}
-              aria-current={section === "about" ? "page" : undefined}
-              href="/about"
-            >
-              私たちについて
-            </Link>
-            <Link
-              {...headerNavigation}
-              href="/for-new-dreamers"
-              aria-current={section === "for-new-dreamers" ? "page" : undefined}
-            >
-              新入生の方へ
-            </Link>
-            <Link
-              {...headerNavigation}
-              href="/news"
-              aria-current={section === "news" ? "page" : undefined}
-            >
-              お知らせ
-            </Link>
-            <Link
-              {...headerNavigation}
-              className="nav-contact"
-              href="/contact"
-              aria-current={section === "contact" ? "page" : undefined}
-            >
-              お問い合わせ
-            </Link>
-          </nav>
-          {/* Mobile only: takes the member-login slot so the nav fits without scrolling. */}
-          <Link
-              {...headerNavigation}
-            className="studio-link mobile-contact"
-            href="/contact"
-            aria-current={section === "contact" ? "page" : undefined}
+          <button
+            className={`menu-toggle${mobileMenuOpen ? " is-open" : ""}`}
+            type="button"
+            aria-label={mobileMenuOpen ? "メニューを閉じる" : "メニューを開く"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="site-navigation"
+            onClick={() => setMobileMenuOpen((open) => !open)}
           >
-            お問い合わせ
-          </Link>
-          <Link
-              {...headerNavigation}
-            className={
-              "studio-link" + (portalReady && !member ? " member-login" : "")
-            }
-            href={!portalReady ? "/studio" : member ? "/studio" : "/login"}
+            <span />
+            <span />
+            <span />
+          </button>
+          <div
+            className={`header-menu${mobileMenuOpen ? " is-open" : ""}`}
+            id="site-navigation"
           >
-            {!portalReady || member ? "投稿スタジオ" : "メンバーログイン"}{" "}
-            <span>↗</span>
-          </Link>
-          {!demo && authReady && signedIn && <AccountMenu member={member} />}
+            <nav aria-label="メインナビゲーション" onKeyDown={(event) => { if (event.key === "Escape" && openMenu) { event.stopPropagation(); event.currentTarget.querySelector<HTMLButtonElement>(".nav-dropdown.is-open .nav-expand")?.focus(); setOpenMenu(null); } }} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpenMenu(null); }}>
+              <div className={`nav-dropdown${openMenu === "posts" ? " is-open" : ""}`}
+                onPointerEnter={(event) => { if (event.pointerType === "mouse" && window.matchMedia("(min-width: 901px)").matches) setOpenMenu("posts"); }}
+              >
+                <div className="nav-dropdown-heading">
+                  <Link {...headerNavigation} href="/articles" aria-current={section === "articles" ? "page" : undefined}>投稿</Link>
+                  <button
+                    type="button"
+                    className="nav-expand"
+                    aria-label="投稿メニュー"
+                    aria-controls="nav-posts"
+                    aria-expanded={openMenu === "posts"}
+                    onClick={() => setOpenMenu(openMenu === "posts" ? null : "posts")}
+                  >+</button>
+                </div>
+                <div className="nav-dropdown-menu" id="nav-posts">
+                  <div className="nav-panel-heading">
+                    <Link {...headerNavigation} href="/articles">投稿 <span className="nav-panel-arrow" aria-hidden="true" /></Link>
+                    <button type="button" aria-label="閉じる" onClick={(event) => {
+                      event.currentTarget.closest(".nav-dropdown")?.querySelector<HTMLButtonElement>(".nav-expand")?.focus();
+                      setOpenMenu(null);
+                    }} />
+                  </div>
+                  <div className="nav-panel-links">
+                  <Link
+                    {...headerNavigation}
+                    aria-current={section === "works" ? "page" : undefined}
+                    href="/works"
+                  >
+                    成果物
+                  </Link>
+                  <Link
+                    {...headerNavigation}
+                    aria-current={section === "articles" ? "page" : undefined}
+                    href="/articles"
+                  >
+                    活動記事
+                  </Link>
+                  <Link
+                    {...headerNavigation}
+                    aria-current={section === "news" ? "page" : undefined}
+                    href="/news"
+                  >
+                    お知らせ
+                  </Link>
+                  </div>
+                </div>
+              </div>
+              <div
+                className={`nav-dropdown${openMenu === "groups" ? " is-open" : ""}`}
+                onPointerEnter={(event) => { if (event.pointerType === "mouse" && window.matchMedia("(min-width: 901px)").matches) setOpenMenu("groups"); }}
+              >
+                <div className="nav-dropdown-heading">
+                  <Link {...headerNavigation} href="/group" aria-current={section === "group" || section === "groups" ? "page" : undefined}>グループ</Link>
+                  <button
+                    type="button"
+                    className="nav-expand"
+                    aria-label="グループメニュー"
+                    aria-controls="nav-groups"
+                    aria-expanded={openMenu === "groups"}
+                    onClick={() => setOpenMenu(openMenu === "groups" ? null : "groups")}
+                  >+</button>
+                </div>
+                <div className="nav-dropdown-menu" id="nav-groups">
+                  <div className="nav-panel-heading">
+                    <Link {...headerNavigation} href="/group">グループ <span className="nav-panel-arrow" aria-hidden="true" /></Link>
+                    <button type="button" aria-label="閉じる" onClick={(event) => {
+                      event.currentTarget.closest(".nav-dropdown")?.querySelector<HTMLButtonElement>(".nav-expand")?.focus();
+                      setOpenMenu(null);
+                    }} />
+                  </div>
+                  <div className="nav-panel-links">
+                  {groups.map((group) => (
+                    <Link key={group.slug} {...headerNavigation} href={`/group/${group.slug}`}>
+                      {group.name}
+                    </Link>
+                  ))}
+                  </div>
+                </div>
+              </div>
+              <Link
+                {...headerNavigation}
+                aria-current={section === "about" ? "page" : undefined}
+                href="/about"
+              >
+                私たちについて
+              </Link>
+              <Link
+                {...headerNavigation}
+                href="/for-new-dreamers"
+                aria-current={
+                  section === "for-new-dreamers" ? "page" : undefined
+                }
+              >
+                新入生の方へ
+              </Link>
+              <Link
+                {...headerNavigation}
+                href="/contact"
+                aria-current={section === "contact" ? "page" : undefined}
+              >
+                お問い合わせ
+              </Link>
+            </nav>
+            {hasStudioAccess && (
+              <div className="header-account">
+                <Link
+                  {...headerNavigation}
+                  className="studio-link"
+                  href="/studio"
+                >
+                  投稿スタジオ
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              </div>
+            )}
+          </div>
+          {!demo && signedIn && (
+            <AccountMenu
+              member={member}
+              sessionId={sessionId}
+              loading={memberLoading}
+              onOpen={() => {
+                setMobileMenuOpen(false);
+                setOpenMenu(null);
+              }}
+            />
+          )}
         </header>
       </div>
+      {section === "home" && (
+        <div className="home-opening" aria-hidden="true">
+          <div className="home-opening-brand">
+            <Mark />
+            <strong>DataDreamers</strong>
+          </div>
+        </div>
+      )}
       <main id="main" className={"wrap " + (privatePage ? "workspace" : "")}>
         {demo && (
           <div className="sample-note">
@@ -351,6 +487,7 @@ function Workspace({
             {error} <button onClick={() => void refresh()}>再試行</button>
           </div>
         )}
+        {section === "home" && <OfficialIntro />}
         {loading ? (
           <div className="page-loading" aria-busy="true" />
         ) : section === "home" ? (
@@ -372,13 +509,14 @@ function Workspace({
             />
           ) : (
             <Listing
+              key={section}
               kind={section}
               entries={published.filter((e) => e.kind === section)}
             />
           )
         ) : (section === "login" || section === "register") &&
           !demo &&
-          !authReady ? (
+          !authReady && !signingIn ? (
           <div className="page-loading" aria-busy="true" />
         ) : section === "login" || section === "register" ? (
           <div className="member-auth">
@@ -418,7 +556,7 @@ function Workspace({
                   )}
                 </>
               ) : section === "login" ? (
-                signedIn ? (
+                signedIn && !signingIn ? (
                   <div className="auth-note">
                     すでにログインしています。秘密の暗号を確認するには投稿スタジオへ進んでください。
                     <p>
@@ -428,7 +566,7 @@ function Workspace({
                     </p>
                   </div>
                 ) : (
-                  <AuthenticationLogin />
+                  <AuthenticationLogin onPendingChange={setSigningIn} />
                 )
               ) : signedIn ? (
                 <div className="auth-note">
@@ -470,7 +608,7 @@ function Workspace({
                 <div className="workspace-nav">
                   <Link
                     href="/studio"
-                    aria-current={section === "studio" ? "page" : undefined}
+                    aria-current={section === "studio" && path[1] !== "profile" ? "page" : undefined}
                   >
                     投稿スタジオ
                   </Link>
@@ -591,13 +729,17 @@ function Workspace({
               <div>
                 <Link href="/articles">Activities</Link>
                 <Link href="/articles">活動記事</Link>
-                <Link href="/studio">投稿スタジオ</Link>
+                {hasStudioAccess && <Link href="/studio">投稿スタジオ</Link>}
               </div>
               <div>
                 <Link href="/for-new-dreamers">New Students</Link>
                 <Link href="/news">お知らせ</Link>
                 <Link href="/contact">お問い合わせ</Link>
-                <Link href="/login">メンバーログイン</Link>
+                {showLoginLink && (
+                  <Link href="/login">
+                    メンバーログイン
+                  </Link>
+                )}
               </div>
             </nav>
           </div>
@@ -653,7 +795,6 @@ function Home({ entries }: { entries: Entry[] }) {
   const featured = works[0];
   return (
     <>
-      <OfficialIntro />
       <div className="intro">
         <h1>学生がつくったものと、その過程。</h1>
         <p>
@@ -791,15 +932,18 @@ function WorkItem({ entry: e }: { entry: Entry }) {
 function Listing({ kind, entries }: { kind: Kind; entries: Entry[] }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("すべて");
-  const [limit, setLimit] = useState(6);
+  const [page, setPage] = useState(1);
   const filtered = entries.filter(
     (e) =>
-      (category === "すべて" || e.category === category) &&
+      (category === "すべて" || e.category === category || e.techStack.includes(category)) &&
       [e.title, e.description, ...e.techStack]
         .join(" ")
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
+  const pages = Math.ceil(filtered.length / 10);
+  const current = Math.min(page, Math.max(1, pages));
+  const visible = filtered.slice((current - 1) * 10, current * 10);
   return (
     <>
       <div className="page-heading">
@@ -815,13 +959,13 @@ function Listing({ kind, entries }: { kind: Kind; entries: Entry[] }) {
       </div>
       <div className="filter-bar">
         <div className="filter-tabs" aria-label="カテゴリで絞り込み">
-          {["すべて", ...new Set(entries.map((e) => e.category))].map((c) => (
+          {["すべて", ...new Set(entries.flatMap((e) => [e.category, ...e.techStack]).filter(Boolean))].map((c) => (
             <button
               key={c}
               aria-pressed={c === category}
               onClick={() => {
                 setCategory(c);
-                setLimit(6);
+                setPage(1);
               }}
             >
               {c}
@@ -836,7 +980,7 @@ function Listing({ kind, entries }: { kind: Kind; entries: Entry[] }) {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              setLimit(6);
+              setPage(1);
             }}
           />
         </label>
@@ -848,13 +992,13 @@ function Listing({ kind, entries }: { kind: Kind; entries: Entry[] }) {
         </p>
       ) : kind === "works" ? (
         <div className="work-grid listing">
-          {filtered.slice(0, limit).map((e) => (
+          {visible.map((e) => (
             <WorkItem key={e.id} entry={e} />
           ))}
         </div>
       ) : (
         <div className="article-list">
-          {filtered.slice(0, limit).map((e, i) => (
+          {visible.map((e, i) => (
             <article
               key={e.id}
               className={i === 0 ? "article-row first" : "article-row"}
@@ -877,14 +1021,7 @@ function Listing({ kind, entries }: { kind: Kind; entries: Entry[] }) {
           ))}
         </div>
       )}
-      {limit < filtered.length && (
-        <button
-          className="button load-more"
-          onClick={() => setLimit((l) => l + 6)}
-        >
-          もっと見る ↓
-        </button>
-      )}
+      <Pagination page={current} pages={pages} onChange={setPage} />
     </>
   );
 }

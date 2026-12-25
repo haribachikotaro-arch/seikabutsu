@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { ClerkProvider } from "@clerk/nextjs";
 import ChatWidget from "@/components/chat-widget";
+import { AccountAvatarProvider } from "@/components/profile";
 import "./globals.css";
 export const metadata: Metadata = {
   title: {
@@ -22,7 +23,7 @@ export default async function Layout({
   const body = (
     <html lang="ja" data-scroll-behavior="smooth">
       <body>
-        {children}
+        <AccountAvatarProvider>{children}</AccountAvatarProvider>
         <ChatWidget nonce={nonce} />
       </body>
     </html>

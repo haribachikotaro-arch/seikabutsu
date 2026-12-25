@@ -1,10 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import Pagination from "./pagination";
 import { useEffect, useRef, useState } from "react";
 import type { Entry } from "@/lib/model";
 import { GROUP_SEEDS, type GroupProfile } from "@/lib/group-data";
 import existingNews from "@/lib/official-news.json";
+import { sanitizeRichHtml } from "@/lib/rich-html";
+
+function GroupText({ content }: { content: string }) {
+  return /<\/?[a-z][^>]*>/i.test(content) ? (
+    <div dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(content) }} />
+  ) : (
+    <p>{content}</p>
+  );
+}
 
 type RequestFn = (path: string, options?: RequestInit) => Promise<any>;
 
@@ -86,6 +96,71 @@ function GroupSideNav({ groupName }: { groupName: string }) {
   );
 }
 
+function GroupPosts({ entries }: { entries: Entry[] }) {
+  const pointerSelection = useRef(false);
+  const [kind, setKind] = useState("");
+  const [category, setCategory] = useState("");
+  const [page, setPage] = useState(1);
+  const categories = [...new Set(entries.flatMap((entry) => [entry.category, ...entry.techStack]).filter(Boolean))];
+  const results = entries.filter((entry) =>
+    (!kind || entry.kind === kind) && (!category || entry.category === category || entry.techStack.includes(category)),
+  ).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  const pages = Math.ceil(results.length / 10);
+  const current = Math.min(page, Math.max(1, pages));
+
+  return (
+    <>
+      <div className="group-post-filters">
+        <label>種類
+          <select
+            value={kind}
+            onPointerDown={() => { pointerSelection.current = true; }}
+            onKeyDown={() => { pointerSelection.current = false; }}
+            onChange={(event) => {
+              setKind(event.target.value);
+              setPage(1);
+              if (pointerSelection.current) event.currentTarget.blur();
+            }}
+          >
+            <option value="">すべて</option>
+            <option value="articles">活動記事</option>
+            <option value="works">成果物</option>
+          </select>
+        </label>
+        <label>カテゴリ
+          <select
+            value={category}
+            onPointerDown={() => { pointerSelection.current = true; }}
+            onKeyDown={() => { pointerSelection.current = false; }}
+            onChange={(event) => {
+              setCategory(event.target.value);
+              setPage(1);
+              if (pointerSelection.current) event.currentTarget.blur();
+            }}
+          >
+            <option value="">すべて</option>
+            {categories.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+      </div>
+      {results.length ? (
+        <div className="group-post-grid">
+          {results.slice((current - 1) * 10, current * 10).map((entry) => (
+            <Link className="group-post-card" key={entry.kind + entry.id} href={`/${entry.kind}/${entry.slug}`}>
+              <img src={entry.eyecatch || "/images/field-notes.svg"} alt="" loading="lazy" />
+              <span>{entry.kind === "works" ? "成果物" : "活動記事"} {entry.category}</span>
+              {entry.publishedAt && <time dateTime={entry.publishedAt}>{new Date(entry.publishedAt).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" })}</time>}
+              <strong>{entry.title}</strong>
+              <small>{entry.description}</small>
+            </Link>
+          ))}
+        </div>
+      ) : <p>該当する投稿はありません。</p>}
+      <Pagination page={current} pages={pages} onChange={setPage} />
+    </>
+  );
+}
+
 export function GroupPages({
   groups,
   entries,
@@ -105,8 +180,6 @@ export function GroupPages({
       </div>
     );
   const related = entries.filter((entry) => entry.groupName === group.name);
-  const works = related.filter((entry) => entry.kind === "works");
-  const articles = related.filter((entry) => entry.kind === "articles");
   const memberTotal = group.membersByGrade.reduce(
     (sum, count) => sum + count,
     0,
@@ -133,11 +206,11 @@ export function GroupPages({
           </header>
           <section id="overview" className="group-section">
             <h2>グループ概要</h2>
-            <p>{group.overview}</p>
+            <GroupText content={group.overview} />
           </section>
           <section id="activities" className="group-section">
             <h2>現在の活動</h2>
-            <p>{group.activities}</p>
+            <GroupText content={group.activities} />
           </section>
           <section id="members" className="group-section">
             <h2>メンバー</h2>
@@ -147,7 +220,7 @@ export function GroupPages({
             <div className="grade-grid">
               {group.membersByGrade.map((count, index) => (
                 <div key={index}>
-                  <span>{index + 1}年生</span>
+                  <span>{index < 4 ? `${index + 1}年生` : `院生${index - 3}年`}</span>
                   <strong>{count}</strong>
                   <small>名</small>
                 </div>
@@ -156,25 +229,7 @@ export function GroupPages({
           </section>
           <section id="posts" className="group-section">
             <h2>このグループの活動記事・成果物</h2>
-            {related.length ? (
-              <div className="group-post-grid">
-                {[...articles, ...works].map((entry) => (
-                  <Link
-                    className="group-post-card"
-                    key={entry.kind + entry.id}
-                    href={`/${entry.kind}/${entry.slug}`}
-                  >
-                    <span>
-                      {entry.kind === "works" ? "成果物" : "活動記事"}
-                    </span>
-                    <strong>{entry.title}</strong>
-                    <small>{entry.description}</small>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p>このグループに紐づく公開記事・成果物はまだありません。</p>
-            )}
+            <GroupPosts key={group.slug} entries={related} />
           </section>
         </div>
       </div>

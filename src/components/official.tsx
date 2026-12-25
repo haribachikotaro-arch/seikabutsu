@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import news from "@/lib/official-news.json";
 export function OfficialHero({
   title,
@@ -21,14 +22,62 @@ export function OfficialHero({
     </div>
   );
 }
+const homePhotos = [
+  "azure-openai-hackathon.jpg",
+  "students-working-on-project.jpg",
+  "taking-notes-and-working-on-laptop.jpg",
+];
+
+function HomeHero() {
+  const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number | undefined;
+    function syncRotation() {
+      window.clearInterval(timer);
+      if (!motion.matches && !document.hidden) {
+        timer = window.setInterval(() => {
+          setActive((index) => (index + 1) % homePhotos.length);
+        }, 5500);
+      }
+    }
+    syncRotation();
+    motion.addEventListener("change", syncRotation);
+    document.addEventListener("visibilitychange", syncRotation);
+    return () => {
+      window.clearInterval(timer);
+      motion.removeEventListener("change", syncRotation);
+      document.removeEventListener("visibilitychange", syncRotation);
+    };
+  }, []);
+
+  return (
+    <section className="official-hero home-hero">
+      {homePhotos.map((photo, index) => (
+        <Image
+          key={photo}
+          className={active === index ? "is-current" : undefined}
+          src={`/images/official/${photo}`}
+          alt=""
+          fill
+          sizes="100vw"
+          loading={index === 0 ? "eager" : undefined}
+          fetchPriority={index === 0 ? "high" : "low"}
+        />
+      ))}
+      <div>
+        <p>AI・データサイエンスプロジェクト</p>
+        <h1>Data Dreamers</h1>
+      </div>
+    </section>
+  );
+}
+
 export function OfficialIntro() {
   return (
     <>
-      <OfficialHero
-        title="Data Dreamers"
-        subtitle="AI・データサイエンスプロジェクト"
-        image="challenge-lab-01.webp"
-      />
+      <HomeHero />
       <div className="official-intro">
         <h2>Data Science &amp; Analytics Community</h2>
         <p>
@@ -36,8 +85,8 @@ export function OfficialIntro() {
           夢考房の学生プロジェクトです。
         </p>
         <div className="actions">
-          <Link className="button primary" href="/about">
-            活動について
+          <Link className="button" href="/about">
+            私たちについて
           </Link>
           <Link className="button" href="/for-new-dreamers">
             新入生の方へ
@@ -189,7 +238,7 @@ export default function OfficialPage({ page }: { page: string }) {
           <aside className="official-sidebar">
             <nav aria-label="ページ内目次">
               <p className="official-sidebar-title">
-                {about ? "活動について" : "新入生の方へ"}
+                {about ? "私たちについて" : "新入生の方へ"}
               </p>
               <ul>
                 {contents.map(([id, label]) => (

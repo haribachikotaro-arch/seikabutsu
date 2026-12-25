@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 import { useClerk } from "@clerk/nextjs";
 import type { Member } from "@/lib/model";
 import {
@@ -12,6 +12,25 @@ import {
 } from "@/lib/profile";
 
 type RequestFn = (url: string, options?: RequestInit) => Promise<any>;
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+type AccountAvatar = { sessionId: string; member: Member | null };
+const AccountAvatarContext = createContext<{
+  avatar: AccountAvatar | null;
+  remember: (avatar: AccountAvatar) => void;
+} | null>(null);
+
+export function AccountAvatarProvider({ children }: { children: ReactNode }) {
+  const [avatar, remember] = useState<AccountAvatar | null>(null);
+  return (
+    <AccountAvatarContext.Provider value={{ avatar, remember }}>
+      {children}
+    </AccountAvatarContext.Provider>
+  );
+}
 
 export function Avatar({
   member,
@@ -62,15 +81,37 @@ function DefaultAvatar({ size }: { size: number }) {
  * Clerk's account page, where members could add other emails, link accounts or delete
  * the account. This menu only offers our own profile page and sign-out.
  */
-export function AccountMenu({ member }: { member: Member | null }) {
+export function AccountMenu({
+  member,
+  onOpen,
+  sessionId,
+  loading,
+}: {
+  member: Member | null;
+  onOpen: () => void;
+  sessionId?: string | null;
+  loading: boolean;
+}) {
   const { signOut } = useClerk();
+  const { avatar, remember } = useContext(AccountAvatarContext) ?? {};
+  useEffect(() => {
+    if (sessionId && !loading) remember?.({ sessionId, member });
+  }, [sessionId, loading, member, remember]);
+  const displayedMember =
+    member ?? (loading && avatar?.sessionId === sessionId ? avatar?.member ?? null : null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !ref.current?.contains(event.target as Node))
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== "Escape") return;
+        triggerRef.current?.focus();
         setOpen(false);
+      } else if (!ref.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", close);
@@ -82,19 +123,27 @@ export function AccountMenu({ member }: { member: Member | null }) {
   return (
     <div className="account-menu" ref={ref}>
       <button
+        ref={triggerRef}
         type="button"
         className="account-trigger"
-        aria-haspopup="menu"
         aria-expanded={open}
         aria-label="アカウントメニュー"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) onOpen();
+          setOpen(!open);
+        }}
       >
-        <Avatar member={member} />
+        {loading && !displayedMember ? (
+          <span aria-hidden="true" className="account-avatar-pending" />
+        ) : (
+          <Avatar member={displayedMember} />
+        )}
       </button>
       {open && (
-        <div className="account-popover" role="menu">
+        <div className="account-popover">
+          <div className="account-panel-inner wrap">
           <div className="account-summary">
-            <Avatar member={member} size={40} />
+            <Avatar member={member} size={48} />
             <div>
               <strong>{member?.name || "ログイン中"}</strong>
               <span>
@@ -108,7 +157,6 @@ export function AccountMenu({ member }: { member: Member | null }) {
           </div>
           {member && (
             <Link
-              role="menuitem"
               href="/studio/profile"
               onClick={() => setOpen(false)}
             >
@@ -117,11 +165,11 @@ export function AccountMenu({ member }: { member: Member | null }) {
           )}
           <button
             type="button"
-            role="menuitem"
             onClick={() => void signOut({ redirectUrl: "/" })}
           >
             ログアウト
           </button>
+          </div>
         </div>
       )}
     </div>
@@ -144,6 +192,74 @@ export function ProfileSettings({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageReady, setImageReady] = useState(false);
+  const [aspect, setAspect] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [x, setX] = useState(50);
+  const [y, setY] = useState(50);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number; resize: boolean }>());
+  const width = Math.max(1, aspect) * zoom;
+  const height = Math.max(1, 1 / aspect) * zoom;
+  const horizontalTravel = Math.abs(1 - width);
+  const verticalTravel = Math.abs(1 - height);
+  const left = (1 - width) / 2 + horizontalTravel * (x / 100 - 0.5);
+  const top = (1 - height) / 2 + verticalTravel * (y / 100 - 0.5);
+
+  useEffect(() => {
+    if (imageUrl.startsWith("blob:")) return () => URL.revokeObjectURL(imageUrl);
+  }, [imageUrl]);
+
+  function openCrop(url: string) {
+    if (url === imageUrl) return;
+    setMessage("");
+    setImageReady(false);
+    setZoom(1);
+    setX(50);
+    setY(50);
+    setAspect(1);
+    setImageUrl(url);
+  }
+
+  function startDrag(event: PointerEvent<HTMLElement>, resize = false) {
+    const active = pointers.current;
+    if (event.button !== 0 || !imageReady || busy || active.size >= 2) return;
+    if (active.size && (resize || [...active.values()].some((point) => point.resize))) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    active.set(event.pointerId, { x: event.clientX, y: event.clientY, resize });
+  }
+
+  function moveDrag(event: PointerEvent<HTMLElement>) {
+    const active = pointers.current;
+    const previous = active.get(event.pointerId);
+    const size = previewRef.current?.clientWidth;
+    if (!previous || !size) return;
+    const next = { ...previous, x: event.clientX, y: event.clientY };
+    active.set(event.pointerId, next);
+    if (active.size === 2) {
+      const other = [...active.entries()].find(([id]) => id !== event.pointerId)?.[1];
+      if (!other) return;
+      const distance = Math.hypot(previous.x - other.x, previous.y - other.y);
+      const nextDistance = Math.hypot(next.x - other.x, next.y - other.y);
+      if (distance > 0 && nextDistance > 0)
+        setZoom((value) => clamp(value * nextDistance / distance, 0.5, 4));
+      return;
+    }
+    const dx = (next.x - previous.x) / size;
+    const dy = (next.y - previous.y) / size;
+    if (previous.resize) {
+      setZoom((value) => clamp(value + dx + dy, 0.5, 4));
+      return;
+    }
+    if (horizontalTravel > 0) setX((value) => clamp(value + 100 * dx / horizontalTravel, 0, 100));
+    if (verticalTravel > 0) setY((value) => clamp(value + 100 * dy / verticalTravel, 0, 100));
+  }
+
+  function endDrag(event: PointerEvent<HTMLElement>) {
+    pointers.current.delete(event.pointerId);
+  }
 
   async function run(action: () => Promise<any>, done: string) {
     setBusy(true);
@@ -176,17 +292,38 @@ export function ProfileSettings({
     );
   }
 
-  function uploadImage(file: File | undefined) {
+  function selectImage(file: File | undefined) {
     if (fileRef.current) fileRef.current.value = "";
     if (!file) return;
     if (!PROFILE_IMAGE_TYPES.includes(file.type))
       return setMessage("JPG / PNG / WebP の画像を選んでください。");
     if (file.size > PROFILE_IMAGE_MAX_BYTES)
       return setMessage("画像は2MB以下にしてください。");
-    const form = new FormData();
-    form.append("file", file);
+    openCrop(URL.createObjectURL(file));
+  }
+
+  function saveImage() {
+    const image = imageRef.current;
+    if (!image?.naturalWidth || !imageReady || busy) return;
     void run(
-      () => request("profile", { method: "POST", body: form }),
+      async () => {
+        const canvas = document.createElement("canvas");
+        const size = 512;
+        canvas.width = canvas.height = size;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("画像を調整できませんでした。");
+        context.drawImage(image, left * size, top * size, width * size, height * size);
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/png"),
+        );
+        if (!blob || blob.size > PROFILE_IMAGE_MAX_BYTES)
+          throw new Error("画像を保存できませんでした。別の画像を選んでください。");
+        const form = new FormData();
+        form.append("file", blob, "profile.png");
+        const result = await request("profile", { method: "POST", body: form });
+        setImageUrl("");
+        return result;
+      },
       "プロフィール画像を更新しました。",
     );
   }
@@ -214,16 +351,21 @@ export function ProfileSettings({
             <h2>プロフィール画像</h2>
             <p className="hint">JPG / PNG / WebP、2MB以下。</p>
             <div className="actions">
-              <label className="button">
+              <button type="button" className="button" onClick={() => fileRef.current?.click()}>
                 画像を選ぶ
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept={PROFILE_IMAGE_TYPES.join(",")}
-                  hidden
-                  onChange={(e) => uploadImage(e.target.files?.[0])}
-                />
-              </label>
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept={PROFILE_IMAGE_TYPES.join(",")}
+                hidden
+                onChange={(e) => selectImage(e.target.files?.[0])}
+              />
+              {member.imageUrl && (
+                <button type="button" className="button" onClick={() => openCrop(member.imageUrl || "")}>
+                  画像を調整
+                </button>
+              )}
               {member.imageUrl && (
                 <button
                   type="button"
@@ -241,6 +383,55 @@ export function ProfileSettings({
             </div>
           </div>
         </div>
+        {imageUrl && (
+          <section className="profile-crop" aria-label="プロフィール画像の調整">
+            <div
+              className="profile-crop-frame"
+              onPointerDown={(event) => startDrag(event)}
+              onPointerMove={moveDrag}
+              onLostPointerCapture={endDrag}
+            >
+            <div className="profile-crop-preview" ref={previewRef}>
+              <img
+                ref={imageRef}
+                src={imageUrl}
+                crossOrigin={imageUrl.startsWith("blob:") ? undefined : "anonymous"}
+                draggable={false}
+                alt="円形の仕上がりプレビュー"
+                style={{ width: `${width * 100}%`, height: `${height * 100}%`, left: `${left * 100}%`, top: `${top * 100}%` }}
+                onLoad={(event) => {
+                  const image = event.currentTarget;
+                  setAspect(image.naturalWidth / image.naturalHeight);
+                  setImageReady(true);
+                }}
+                onError={() => {
+                  setImageUrl("");
+                  setMessage("画像を読み込めませんでした。");
+                }}
+              />
+            </div>
+            <span
+              className="profile-crop-resize"
+              aria-hidden="true"
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                startDrag(event, true);
+              }}
+            >⤡</span>
+            </div>
+            <div className="profile-crop-controls">
+              <p className="hint">画像をドラッグして移動できます。2本指または右下のつまみで拡大・縮小できます。</p>
+              <label htmlFor="profile-image-zoom">拡大率</label>
+              <input id="profile-image-zoom" type="range" min="0.5" max="4" step="0.01" value={zoom} onChange={(event) => setZoom(event.currentTarget.valueAsNumber)} />
+              <label>左右の位置 <input type="range" min="0" max="100" step="0.1" value={x} onChange={(event) => setX(event.currentTarget.valueAsNumber)} /></label>
+              <label>上下の位置 <input type="range" min="0" max="100" step="0.1" value={y} onChange={(event) => setY(event.currentTarget.valueAsNumber)} /></label>
+              <div className="actions">
+                <button type="button" className="button" onClick={() => setImageUrl("")}>キャンセル</button>
+                <button type="button" className="button primary" onClick={saveImage} disabled={!imageReady}>画像を保存</button>
+              </div>
+            </div>
+          </section>
+        )}
         <form className="profile-name" onSubmit={saveName}>
           <label className="field" htmlFor="profile-name">
             <span>

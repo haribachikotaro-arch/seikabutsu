@@ -1,14 +1,12 @@
 "use client";
 
 import { useClerk, useSignIn } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 import PasswordInput from "./password-input";
 
 const failureMessage = "パスワードまたは秘密の暗号が正しくありません。";
 
-export default function AuthenticationLogin() {
-  const router = useRouter();
+export default function AuthenticationLogin({ onPendingChange }: { onPendingChange: (pending: boolean) => void }) {
   const { signIn, fetchStatus } = useSignIn();
   const clerk = useClerk();
   const [email, setEmail] = useState("");
@@ -24,6 +22,7 @@ export default function AuthenticationLogin() {
     if (pending || lock.current) return;
     lock.current = true;
     setSubmitting(true);
+    onPendingChange(true);
     setError("");
     let sessionStarted = false;
     let authenticationCompleted = false;
@@ -45,13 +44,8 @@ export default function AuthenticationLogin() {
         return;
       }
 
-      let destination = "/studio";
       sessionStarted = true;
-      const finalizeResult = await signIn.finalize({
-        navigate: async ({ decorateUrl }) => {
-          destination = decorateUrl("/studio");
-        },
-      });
+      const finalizeResult = await signIn.finalize({ navigate: async () => {} });
       if (finalizeResult.error) {
         setError(failureMessage);
         return;
@@ -80,11 +74,6 @@ export default function AuthenticationLogin() {
       }
 
       authenticationCompleted = true;
-      if (destination.startsWith("/") && !destination.startsWith("//")) {
-        router.replace(destination);
-      } else {
-        window.location.assign(destination);
-      }
     } catch {
       setError(failureMessage);
     } finally {
@@ -93,6 +82,7 @@ export default function AuthenticationLogin() {
       }
       lock.current = false;
       setSubmitting(false);
+      onPendingChange(false);
     }
   }
 
