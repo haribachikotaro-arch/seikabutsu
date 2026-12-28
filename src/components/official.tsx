@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import news from "@/lib/official-news.json";
+
+const projectSlides =
+  "https://drive.google.com/file/d/11moy5-WnWHEq0mUqgF-tkDH-xygziOya/preview";
 export function OfficialHero({
   title,
   image,
@@ -97,6 +100,21 @@ export function OfficialIntro() {
           <Link className="button" href="/contact">
             お問い合わせ
           </Link>
+        </div>
+        <a className="official-intro-resource" href={projectSlides} target="_blank" rel="noopener noreferrer">
+          プロジェクトの紹介資料を見る ↗
+        </a>
+        <div className="official-intro-guides">
+          <section>
+            <h3>活動内容</h3>
+            <p>勉強会やハンズオンで分析の基礎を学び、コンペや実データを使った課題に取り組みます。</p>
+            <Link href="/about#activities">主な活動を見る →</Link>
+          </section>
+          <section>
+            <h3>初めて参加する方へ</h3>
+            <p>身につく技術や参加までの流れを確認できます。見学や説明会についてもご相談ください。</p>
+            <Link href="/for-new-dreamers#schedule">説明会・参加案内を見る →</Link>
+          </section>
         </div>
       </div>
     </>
@@ -357,7 +375,10 @@ export default function OfficialPage({ page }: { page: string }) {
               </section>
               <section className="official-section" id="schedule">
                 <h2>説明会スケジュール</h2>
-                <p className="source-note"></p>
+                <p className="source-note">
+                  開催年度と最新の日程は、お問い合わせフォームでご確認ください。
+                </p>
+
                 <ul>
                   <li>4月9日 17:00〜19:00 — 独自説明会／23号館218室</li>
                   <li>
@@ -385,6 +406,10 @@ export default function OfficialPage({ page }: { page: string }) {
                 </ol>
                 <p>
                   授業などと重なる場合は個別対応について事前にご相談ください。
+                </p>
+                <p>
+                  過去の募集では、仮加入申請後に全3回の研修を受けて本加入となり、
+                  希望アンケートをもとにグループが決まりました。
                 </p>
               </section>
             </>
