@@ -4,6 +4,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import ChatWidget from "@/components/chat-widget";
 import { AccountAvatarProvider } from "@/components/profile";
 import "./globals.css";
+import "./design-system.css";
 export const metadata: Metadata = {
   title: {
     default: "DataDreamers — 学生がつくったものと、その過程。",
