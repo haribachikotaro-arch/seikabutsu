@@ -7,11 +7,11 @@ import "./globals.css";
 import "./design-system.css";
 export const metadata: Metadata = {
   title: {
-    default: "DataDreamers — 学生がつくったものと、その過程。",
+    default: "DataDreamers | 金沢工業大学の学生プロジェクト",
     template: "%s | DataDreamers",
   },
   description:
-    "学生ITコミュニティ DataDreamers の制作物と活動記録。つくって、試して、学んだことを公開しています。",
+    "金沢工業大学 夢考房の学生プロジェクト、DataDreamers。データ分析やAIを学び、制作や活動の記録を公開しています。",
 };
 export default async function Layout({
   children,

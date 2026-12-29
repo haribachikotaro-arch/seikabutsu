@@ -151,7 +151,7 @@ export function AccountMenu({
                   ? member.role === "admin"
                     ? "管理者"
                     : "編集者"
-                  : "秘密の暗号の確認が必要です"}
+                  : "メンバーコードの確認が必要です"}
               </span>
             </div>
           </div>
@@ -333,7 +333,7 @@ export function ProfileSettings({
       <section className="profile-settings">
         <h1>プロフィール設定</h1>
         <p className="notice">
-          デモ表示ではプロフィールを変更できません。Clerkを設定した環境で利用してください。
+          デモ表示中はプロフィールを変更できません。Clerkを設定した環境でお試しください。
         </p>
       </section>
     );
@@ -342,14 +342,14 @@ export function ProfileSettings({
     <section className="profile-settings">
       <h1>プロフィール設定</h1>
       <p className="hint">
-        ここで設定したユーザー名と画像は、サイト右上のメニューと新しく作る投稿の投稿者名に使われます。
+        ユーザー名と画像は、サイト内のプロフィール表示と、これから作る投稿に反映されます。
       </p>
       <fieldset disabled={busy}>
         <div className="profile-image-row">
           <Avatar member={member} size={88} />
           <div>
             <h2>プロフィール画像</h2>
-            <p className="hint">JPG / PNG / WebP、2MB以下。</p>
+            <p className="hint">JPG、PNG、WebP（2MBまで）</p>
             <div className="actions">
               <button type="button" className="button" onClick={() => fileRef.current?.click()}>
                 画像を選ぶ
@@ -420,7 +420,7 @@ export function ProfileSettings({
             >⤡</span>
             </div>
             <div className="profile-crop-controls">
-              <p className="hint">画像をドラッグして移動できます。2本指または右下のつまみで拡大・縮小できます。</p>
+              <p className="hint">画像をドラッグして位置を調整できます。2本指で広げたり縮めたりするか、右下のつまみをドラッグして拡大・縮小できます。</p>
               <label htmlFor="profile-image-zoom">拡大率</label>
               <input id="profile-image-zoom" type="range" min="0.5" max="4" step="0.01" value={zoom} onChange={(event) => setZoom(event.currentTarget.valueAsNumber)} />
               <label>左右の位置 <input type="range" min="0" max="100" step="0.1" value={x} onChange={(event) => setX(event.currentTarget.valueAsNumber)} /></label>
@@ -457,7 +457,7 @@ export function ProfileSettings({
               className={nameError ? "field-error" : "hint"}
             >
               {nameError ||
-                "サイト上で表示される名前です。本名でなくてもかまいません。メールアドレスやURL、運営と紛らわしい名前は使えません。"}
+                "サイトに表示する名前です。本名でなくてもかまいません。メールアドレスやURL、運営と間違えやすい名前は使えません。"}
             </span>
           </label>
           <button className="button primary">

@@ -135,7 +135,7 @@ export default function ChatWidget({ nonce }: { nonce?: string }) {
       "expired-callback": () => setChallengeToken(""),
       "error-callback": () => {
         setChallengeToken("");
-        setError("???????????????????????");
+        setError("認証できませんでした。もう一度お試しください。");
       },
     });
     return () => {
@@ -202,7 +202,7 @@ export default function ChatWidget({ nonce }: { nonce?: string }) {
         ...next,
         {
           role: "assistant",
-          content: "チャット機能は現在準備中です。もうしばらくお待ちください。",
+          content: "この環境ではチャットを利用できません。",
         },
       ]);
       return;
@@ -285,7 +285,7 @@ export default function ChatWidget({ nonce }: { nonce?: string }) {
         }
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "??????????");
+      setError(cause instanceof Error ? cause.message : "送信できませんでした。時間をおいて、もう一度お試しください。");
       setInput(content);
     } finally {
       setBusy(false);
@@ -341,7 +341,7 @@ export default function ChatWidget({ nonce }: { nonce?: string }) {
                 <span className="chat-welcome-icon" aria-hidden="true">
                   ?
                 </span>
-                <h2>ご質問をどうぞ</h2>
+                <h2>何を知りたいですか？</h2>
                 <p>DataDreamersについて、気になることを聞いてください。</p>
                 <div className="chat-suggestions">
                   <button
@@ -436,7 +436,7 @@ export default function ChatWidget({ nonce }: { nonce?: string }) {
             </div>
           </form>
           <div className="chat-powered">
-            AIアシスタントの回答は誤りを含む場合があります
+            AIの回答には誤りが含まれることがあります。大切な情報は元ページもご確認ください。
           </div>
         </section>
       )}

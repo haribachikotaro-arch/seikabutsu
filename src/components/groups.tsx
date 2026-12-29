@@ -155,7 +155,7 @@ function GroupPosts({ entries }: { entries: Entry[] }) {
             </Link>
           ))}
         </div>
-      ) : <p>該当する投稿はありません。</p>}
+      ) : <p>このグループの投稿はまだありません。</p>}
       <Pagination page={current} pages={pages} onChange={setPage} />
     </>
   );
@@ -242,7 +242,7 @@ function GroupDirectory({ groups }: { groups: GroupProfile[] }) {
     <section className="groups-directory">
       <div className="group-directory-intro">
         <h1>グループ紹介</h1>
-        <p>関心のあるテーマから、DataDreamersの活動を見つけてください。</p>
+        <p>興味のあるグループを選ぶと、活動やメンバー、投稿をご覧いただけます。</p>
       </div>
       <div className="group-directory-grid">
         {groups.map((group) => (
@@ -366,14 +366,14 @@ export function GroupManager({ request }: { request: RequestFn }) {
       {groups.some((group) => !group.id) && (
         <div className="notice group-register-note">
           <p>
-            初期6グループをCMSの「group」APIに登録できます。紹介フィールドを設定してから実行してください。
+            CMSに登録されていないグループがあります。紹介項目を設定してから、まとめて登録してください。
           </p>
           <button
             className="button"
             disabled={busy}
             onClick={() => void registerInitialGroups()}
           >
-            初期6グループをCMSに登録
+            未登録グループをCMSに登録
           </button>
         </div>
       )}
@@ -502,7 +502,7 @@ export function NewsPage({ items }: { items: Record<string, any>[] }) {
   return (
     <section className="cms-news-page">
       <h1>お知らせ</h1>
-      <p>DataDreamersからのお知らせです。</p>
+      <p>活動に関するお知らせを掲載しています。</p>
       {news.length ? (
         <div>
           {news.map((item) => (
@@ -524,7 +524,7 @@ export function NewsPage({ items }: { items: Record<string, any>[] }) {
           ))}
         </div>
       ) : (
-        <p className="empty">現在、お知らせはありません。</p>
+        <p className="empty">お知らせはまだありません。</p>
       )}
     </section>
   );

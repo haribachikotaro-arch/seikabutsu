@@ -33,7 +33,6 @@ const homePhotos = [
 
 function HomeHero() {
   const [active, setActive] = useState(0);
-
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: number | undefined;
@@ -69,9 +68,18 @@ function HomeHero() {
           fetchPriority={index === 0 ? "high" : "low"}
         />
       ))}
-      <div>
-        <p>AI・データサイエンスプロジェクト</p>
+      <div className="home-hero-copy">
+        <p>AIとデータ分析を学ぶ学生チーム</p>
         <h1>Data Dreamers</h1>
+        <p className="home-hero-description">
+          金沢工業大学 夢考房の学生チームです。
+          <br />
+          データ分析を学び、課題に挑戦しています。
+        </p>
+        <div className="home-hero-actions">
+          <Link className="button" href="#home-projects">学生の作品を見る <span aria-hidden="true">↓</span></Link>
+          <Link className="button" href="/for-new-dreamers">参加方法を見る <span aria-hidden="true">→</span></Link>
+        </div>
       </div>
     </section>
   );
@@ -84,8 +92,7 @@ export function OfficialIntro() {
       <div className="official-intro">
         <h2>Data Science &amp; Analytics Community</h2>
         <p>
-          データ分析を学ぶ仲間と、社会課題の解決へ。金沢工業大学
-          夢考房の学生プロジェクトです。
+          金沢工業大学 夢考房で、データ分析を学びながら身近な課題に取り組んでいます。
         </p>
         <div className="actions">
           <Link className="button" href="/about">
@@ -112,7 +119,7 @@ export function OfficialIntro() {
           </section>
           <section>
             <h3>初めて参加する方へ</h3>
-            <p>身につく技術や参加までの流れを確認できます。見学や説明会についてもご相談ください。</p>
+            <p>活動で学べることや参加までの流れを紹介しています。見学や説明会についても、お気軽にお問い合わせください。</p>
             <Link href="/for-new-dreamers#schedule">説明会・参加案内を見る →</Link>
           </section>
         </div>
@@ -286,37 +293,35 @@ export default function OfficialPage({ page }: { page: string }) {
               <section className="official-section" id="data-dreamers">
                 <h2>Data Dreamersとは</h2>
                 <p>
-                  正式名称は「金沢工業大学 夢考房
-                  AI・データサイエンスプロジェクト Data
-                  Dreamers」。2023年5月に発足した、夢考房所属の課外活動団体です。AIとデータ分析を学び、社会の課題に取り組む人材を育てています。
+                  正式名称は「金沢工業大学 夢考房 AI・データサイエンスプロジェクト Data Dreamers」です。2023年5月に発足した、夢考房所属の課外活動団体です。AIやデータ分析を学びながら、実際の課題に取り組んでいます。
                 </p>
               </section>
               <section className="official-section" id="mission">
                 <h2>私たちの使命</h2>
                 <p>
-                  技術を学ぶ機会をつくること、そして公開・非公開の実データを使って課題解決に取り組むこと。この2つを軸に活動しています。
+                  技術を学び、実データを使って課題解決に取り組むことを大切にしています。
                 </p>
               </section>
               <section className="official-section" id="activities">
                 <h2>活動内容</h2>
                 <p>
-                  勉強会や実習を通じて分析力を磨き、コンペや外部プログラムで実践します。
+                  勉強会や実習で分析の基礎を学び、コンペや外部プログラムで試しています。
                 </p>
                 {[
                   [
                     "competition.png",
                     "コンペティション",
-                    "チームでSIGNATEやKaggleなどのデータ分析競技に挑戦します。",
+                    "チームでSIGNATEやKaggleなどのデータ分析コンペに参加します。",
                   ],
                   [
                     "manabi-dx.png",
                     "育成プログラム",
-                    "経済産業省のマナビDXクエスト、東京大学松尾研のGCIにプロジェクトで参加しています。",
+                    "経済産業省のマナビDXクエストや、東京大学松尾研究室のGCIに参加しています。",
                   ],
                   [
                     "azure-openai-hackathon.jpg",
                     "ハッカソン・外部イベント",
-                    "普段のグループを越えてメンバーが集まり、外部イベントにも参加します。",
+                    "グループの枠を越えてメンバーが集まり、ハッカソンなどのイベントに参加します。",
                   ],
                 ].map(([img, title, text]) => (
                   <div className="official-activity" key={img}>
@@ -337,12 +342,11 @@ export default function OfficialPage({ page }: { page: string }) {
                 <dl>
                   <dt>対面のコアタイム</dt>
                   <dd>
-                    毎週月曜日・木曜日
-                    17:00〜19:00。チームによっては時間外にも活動します。
+                    毎週月曜・木曜の17:00〜19:00に活動しています。チームごとに、別の時間にも集まることがあります。
                   </dd>
                   <dt>場所・見学</dt>
                   <dd>
-                    学内の教室を使用し、場所はDiscordで連絡します。見学・参加は事前の連絡が必要です。
+                    学内の教室で活動しています。場所はDiscordでお知らせします。見学や参加を希望する方は、事前にご連絡ください。
                   </dd>
                 </dl>
                 <Link className="button" href="/contact">
@@ -356,7 +360,7 @@ export default function OfficialPage({ page }: { page: string }) {
               <section className="official-section" id="skills">
                 <h2>身につくスキル</h2>
                 <p>
-                  Pythonとデータ分析の基礎から学び、実際の分析を通して技術を身につけます。コンペやハッカソンでの経験は、キャリアづくりにもつながります。
+                  Pythonやデータ分析の基礎から始め、プロジェクトの中で実践します。コンペやハッカソンにも参加できます。
                 </p>
                 <img
                   className="skill-image"
@@ -376,7 +380,7 @@ export default function OfficialPage({ page }: { page: string }) {
               <section className="official-section" id="schedule">
                 <h2>説明会スケジュール</h2>
                 <p className="source-note">
-                  開催年度と最新の日程は、お問い合わせフォームでご確認ください。
+                  開催日程は年度によって変わります。最新の日程はお問い合わせください。
                 </p>
 
                 <ul>
@@ -405,11 +409,10 @@ export default function OfficialPage({ page }: { page: string }) {
                   <li>希望に応じたグループで実データの分析へ</li>
                 </ol>
                 <p>
-                  授業などと重なる場合は個別対応について事前にご相談ください。
+                  授業などで日程が合わない場合は、事前にご相談ください。
                 </p>
                 <p>
-                  過去の募集では、仮加入申請後に全3回の研修を受けて本加入となり、
-                  希望アンケートをもとにグループが決まりました。
+                  これまでの募集では、仮加入後に全3回の研修を行い、希望アンケートをもとに所属グループを決めていました。
                 </p>
               </section>
             </>
@@ -435,9 +438,9 @@ export default function OfficialPage({ page }: { page: string }) {
           )}
           {!about && !students && !updates && (
             <section className="official-section">
-              <h2>参加・見学・活動へのご質問</h2>
+              <h2>参加や見学について</h2>
               <p>
-                公式サイトで案内されているフォームからお問い合わせください。
+                参加や見学についてのご相談は、フォームからご連絡ください。
               </p>
               <a
                 className="button primary"

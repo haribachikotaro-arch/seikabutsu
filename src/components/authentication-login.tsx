@@ -4,7 +4,7 @@ import { useClerk, useSignIn } from "@clerk/nextjs";
 import { type FormEvent, useRef, useState } from "react";
 import PasswordInput from "./password-input";
 
-const failureMessage = "パスワードまたは秘密の暗号が正しくありません。";
+const failureMessage = "メールアドレス、パスワード、メンバーコードを確認してください。";
 
 export default function AuthenticationLogin({ onPendingChange }: { onPendingChange: (pending: boolean) => void }) {
   const { signIn, fetchStatus } = useSignIn();
@@ -65,9 +65,9 @@ export default function AuthenticationLogin({ onPendingChange }: { onPendingChan
       if (!response.ok || result.ok !== true) {
         setError(
           response.status === 401
-            ? "ログインセッションを確認できません。もう一度ログインしてください。"
+            ? "ログイン状態を確認できませんでした。もう一度ログインしてください。"
             : response.status === 403
-              ? "秘密の暗号、学校メールの確認状態を確認してください。"
+              ? "学校メールの確認が済んでいるか、メンバーコードが正しいか確認してください。"
               : failureMessage,
         );
         return;
@@ -88,9 +88,9 @@ export default function AuthenticationLogin({ onPendingChange }: { onPendingChan
 
   return (
     <form className="auth-system-card" onSubmit={(event) => void submit(event)}>
-      <div className="auth-system-mark">Data Dreamers Member Portal</div>
-      <h1>活動の続きを、ここから。</h1>
-      <p>学校メール・パスワード・秘密の暗号でログインしてください。</p>
+      <div className="auth-system-mark">Data Dreamers メンバー</div>
+      <h1>メンバーログイン</h1>
+      <p>学校メールアドレス、パスワード、メンバーコードを入力してください。</p>
       <label>
         学校メールアドレス
         <input
@@ -111,7 +111,7 @@ export default function AuthenticationLogin({ onPendingChange }: { onPendingChan
         />
       </label>
       <label>
-        秘密の暗号
+        メンバーコード
         <PasswordInput
           value={code}
           onChange={(event) => setCode(event.target.value)}

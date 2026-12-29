@@ -30,7 +30,7 @@ export default function AuthenticationSignup() {
       return;
     }
     if (password.length < 8 || password !== confirmation) {
-      setError("パスワードは8文字以上で、確認入力と一致させてください。");
+      setError("パスワードは8文字以上で入力し、確認用の欄にも同じものを入力してください。");
       return;
     }
 
@@ -46,7 +46,7 @@ export default function AuthenticationSignup() {
       if (verification.error) throw new Error("verification_failed");
       setVerifying(true);
     } catch {
-      setError("登録情報を確認してください。時間をおいて再試行してください。");
+      setError("登録できませんでした。入力内容を確認して、もう一度お試しください。");
     } finally {
       setBusy(false);
     }
@@ -77,7 +77,7 @@ export default function AuthenticationSignup() {
       });
       if (finalized.error) throw new Error("finalize_failed");
     } catch {
-      setError("確認コードが正しくありません。メールを確認してください。");
+      setError("確認コードが一致しません。メールに届いたコードを確認してください。");
     } finally {
       setBusy(false);
     }
@@ -88,12 +88,12 @@ export default function AuthenticationSignup() {
       className="auth-system-card"
       onSubmit={(event) => void (verifying ? verify(event) : register(event))}
     >
-      <div className="auth-system-mark">Data Dreamers Member Portal</div>
+      <div className="auth-system-mark">Data Dreamers メンバー</div>
       <h1>{verifying ? "メールを確認する" : "DataDreamersに参加する"}</h1>
       <p>
         {verifying
           ? `${email} に届いた確認コードを入力してください。`
-          : "学校メールでアカウントを作成します。"}
+          : "学校メールアドレスで登録します。"}
       </p>
       {!verifying ? (
         <>
@@ -131,7 +131,7 @@ export default function AuthenticationSignup() {
         </>
       ) : (
         <label>
-          メール確認コード
+          確認コード
           <input
             value={code}
             onChange={(event) => setCode(event.target.value)}

@@ -520,7 +520,7 @@ export default function EntryEditor({
     setErrors(fields);
     if (Object.keys(fields).length) {
       setSection("all");
-      setMessage("入力内容を確認してください。該当欄に理由を表示しています。");
+      setMessage("入力に不備があります。各欄の案内を確認してください。");
       return;
     }
     setBusy(true);
@@ -566,7 +566,7 @@ export default function EntryEditor({
     );
     if (Object.keys(currentErrors).length) {
       setErrors((current) => ({ ...current, ...currentErrors }));
-      setMessage("この項目の必須欄を確認してください。");
+      setMessage("この項目の必須欄が未入力です。");
       return;
     }
     if (nextStep) {
@@ -655,8 +655,8 @@ export default function EntryEditor({
       </div>
       <p className="editor-intro">
         {kind === "works"
-          ? "つくったものと、その工夫を伝えましょう。"
-          : "活動で気づいたこと、学んだことを記録しましょう。"}
+          ? "作品の内容や、制作で工夫したことを紹介できます。"
+          : "活動の内容や、そこで学んだことを記録できます。"}
       </p>
       <div className="editor-layout">
         <aside className="editor-sections">
@@ -732,7 +732,7 @@ export default function EntryEditor({
                   <span id="help-authorName" className="hint">
                     {!entry.id || entry.clerkUserId === member.id ? (
                       <>
-                        プロフィールのユーザー名が自動で入ります。変更は
+                        プロフィールのユーザー名が入ります。変更する場合は
                         <Link href="/studio/profile">プロフィール設定</Link>
                         から行えます。
                       </>
@@ -767,7 +767,7 @@ export default function EntryEditor({
                       )}
                   </select>
                   <span className="hint">
-                    グループ紹介ページと記事・成果物を自動で関連付けます。
+                    選んだグループのページにも、この投稿が表示されます。
                   </span>
                 </label>
               </section>
@@ -786,7 +786,7 @@ export default function EntryEditor({
                     onChange={(e) => void upload(e.target.files?.[0])}
                   />
                   <p className="hint">
-                    JPG / PNG / WebP、5MB以下。1枚ずつアップロードします。
+                    JPG、PNG、WebP（5MBまで）
                   </p>
                   {entry.eyecatch && (
                     <img

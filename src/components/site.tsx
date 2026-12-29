@@ -193,9 +193,9 @@ function Workspace({
         new Error(
           data.message ||
             (data.error === "authentication_failed"
-              ? "ログイン状態または秘密の暗号を確認してください。"
+              ? "ログイン状態かメンバーコードを確認してください。"
               : data.error) ||
-            "通信に失敗しました。時間をおいて再試行してください。",
+            "通信できませんでした。少し時間をおいて、もう一度お試しください。",
         ),
         { fields: data.fields, status: res.status },
       );
@@ -527,12 +527,12 @@ function Workspace({
                   ? "メンバーログイン"
                   : "DataDreamersに参加する"}
               </h1>
-              <p>記事や作品を投稿し、制作の過程を残しましょう。</p>
+              <p>記事や作品を投稿して、制作や活動の記録を残せます。</p>
               {section === "register" && !signedIn && !demo && (
                 <ol className="registration-steps">
-                  <li>学校メール・パスワードを登録</li>
-                  <li>メールの確認コードで本人確認</li>
-                  <li>投稿スタジオでログイン時と同じ秘密の暗号を入力</li>
+                  <li>学校メールアドレスとパスワードを登録</li>
+                  <li>メールに届いた確認コードを入力</li>
+                  <li>投稿スタジオでメンバーコードを入力</li>
                 </ol>
               )}
             </div>
@@ -558,7 +558,7 @@ function Workspace({
               ) : section === "login" ? (
                 signedIn && !signingIn ? (
                   <div className="auth-note">
-                    すでにログインしています。秘密の暗号を確認するには投稿スタジオへ進んでください。
+                    すでにログインしています。投稿スタジオでメンバーコードを確認できます。
                     <p>
                       <Link className="button primary" href="/studio">
                         投稿スタジオへ →
@@ -570,7 +570,7 @@ function Workspace({
                 )
               ) : signedIn ? (
                 <div className="auth-note">
-                  すでにログインしています。投稿スタジオへ進んでください。
+                  すでにログインしています。投稿スタジオを開いてください。
                   <p>
                     <Link className="button primary" href="/studio">
                       投稿スタジオへ →
@@ -795,17 +795,14 @@ function Home({ entries }: { entries: Entry[] }) {
   const featured = works[0];
   return (
     <>
-      <div className="intro">
-        <h1>学生がつくったものと、その過程。</h1>
-        <p>
-          アイデアを動くかたちに。DataDreamersの制作と活動を公開しています。
-        </p>
+      <div className="intro home-projects-heading" id="home-projects">
+        <h2>学生の作品と活動記録</h2>
       </div>
       <div className="front-grid">
         <section className="featured">
           <div className="section-line">
-            <h2>いま、つくっているもの</h2>
-            <span>制作物ピックアップ</span>
+            <h2>最近の成果物</h2>
+            <span>メンバーの制作</span>
           </div>
           {featured ? (
             <>
@@ -864,9 +861,8 @@ function Home({ entries }: { entries: Entry[] }) {
           <div className="small-about">
             <span className="dot" />
             <p>
-              授業の先を、つくって学ぶ。
-              <br />
-              学生ITコミュニティ、DataDreamers。
+              学んだことを、実際に試す。
+              金沢工業大学の学生チーム、DataDreamers。
             </p>
             <Link href="/about">私たちについて ↗</Link>
           </div>
@@ -875,7 +871,7 @@ function Home({ entries }: { entries: Entry[] }) {
       {works.length > 1 && (
         <section className="more-works">
           <div className="section-line">
-            <h2>ほかにも、こんな作品</h2>
+            <h2>ほかの成果物</h2>
             <Link href="/works">成果物をすべて見る ↗</Link>
           </div>
           <div className="work-grid">
@@ -886,21 +882,19 @@ function Home({ entries }: { entries: Entry[] }) {
         </section>
       )}
       <section className="bottom-about">
-        <span className="eyebrow">DataDreamersについて</span>
+        <span className="eyebrow">Data Dreamersについて</span>
         <h2>
-          「つくってみたい」を、
+          思いついたものを、
           <br />
-          ひとりで終わらせない。
+          仲間と形にする。
         </h2>
         <div>
           <p>
-            Webアプリ、ゲーム、身近な課題を解決するツール。
-            <br />
-            それぞれの興味を持ち寄って、手を動かす学生チームです。
-            <br />
-            完成した作品だけでなく、試行錯誤も残していきます。
+            Webアプリやゲーム、身近な課題を解決するツールなど、
+            興味のあるテーマに仲間と取り組んでいます。
+            制作の過程や活動の様子も記事に残しています。
           </p>
-          <Link href="/about">私たちの活動を知る ↗</Link>
+          <Link href="/about">活動について ↗</Link>
         </div>
       </section>
     </>
@@ -948,13 +942,13 @@ function Listing({ kind, entries }: { kind: Kind; entries: Entry[] }) {
     <>
       <div className="page-heading">
         <div className="eyebrow">
-          DataDreamersの{kind === "works" ? "制作物" : "記録"}
+          DataDreamersの{kind === "works" ? "成果物" : "活動記事"}
         </div>
-        <h1>{kind === "works" ? "つくったもの。" : "つくる日々の、記録。"}</h1>
+        <h1>{kind === "works" ? "成果物" : "活動記事"}</h1>
         <p>
           {kind === "works"
-            ? "メンバーが制作したアプリやゲームを紹介します。"
-            : "うまくいったことも、つまずいたことも。学生メンバーの活動を綴ります。"}
+            ? "メンバーが作ったアプリやゲームを紹介します。"
+            : "メンバーの日々の活動や、取り組んだことを紹介します。"}
         </p>
       </div>
       <div className="filter-bar">
@@ -987,8 +981,8 @@ function Listing({ kind, entries }: { kind: Kind; entries: Entry[] }) {
       </div>
       {filtered.length === 0 ? (
         <p className="empty">
-          該当する{kind === "works" ? "成果物" : "記事"}
-          がありません。検索条件を変えてみてください。
+          条件に合う{kind === "works" ? "成果物" : "記事"}がありません。
+          検索語やカテゴリを変えてみてください。
         </p>
       ) : kind === "works" ? (
         <div className="work-grid listing">
@@ -1039,8 +1033,8 @@ function Detail({
   if (!e)
     return (
       <div className="empty">
-        <h1>投稿が見つかりません。</h1>
-        <p>非公開になったか、URLが変更された可能性があります。</p>
+        <h1>この投稿は見つかりませんでした。</h1>
+        <p>削除されたか、URLが変わった可能性があります。</p>
         <Link href="/">トップページに戻る →</Link>
       </div>
     );
@@ -1060,10 +1054,10 @@ function Detail({
           {date(e.publishedAt)}
           <span>{e.category}</span>
         </div>
-        <h1>{e.title || "タイトル未入力"}</h1>
+        <h1>{e.title || "タイトルなし"}</h1>
         <p>{e.description}</p>
         <p className="author">
-          {e.kind === "works" ? "制作" : "文"}：{e.authorName}
+          {e.kind === "works" ? "制作者" : "投稿者"}：{e.authorName}
         </p>
         {e.groupName && <p className="author">グループ：{e.groupName}</p>}
       </div>
@@ -1117,7 +1111,7 @@ function Launch({
     const timer = setTimeout(
       () =>
         setMessage(
-          "画面が表示されない場合、埋め込み制限またはアプリ停止の可能性があります。別のタブでお試しください。",
+          "ページ内で開けませんでした。埋め込みが許可されていないか、公開先が停止している場合があります。別のタブで開いてください。",
         ),
       10000,
     );
@@ -1130,7 +1124,7 @@ function Launch({
         <h2>作品を開く</h2>
         {e.backendType === "ローカル限定" && <span>ローカル環境が必要です</span>}
       </div>
-      <p>外部アプリの稼働状況によっては、表示に時間がかかることがあります。</p>
+      <p>公開先の状態によって、表示まで時間がかかることがあります。</p>
       <div className="actions">
         {canEmbed && (
           <button
@@ -1218,11 +1212,11 @@ function Launch({
             }}
             onLoad={() =>
               setMessage(
-                "画面が表示されない場合は、別のタブで開いてください。表示サイズ・拡大率を調整できます。",
+                "表示されないときは、別のタブで開いてください。ここでは表示領域の高さと拡大率を調整できます。",
               )
             }
             onError={() =>
-              setMessage("読み込みに失敗しました。別のタブでお試しください。")
+              setMessage("作品を読み込めませんでした。別のタブで開いてください。")
             }
           />
         </>
@@ -1244,7 +1238,7 @@ function JoinOrLogin({
   const [busy, setBusy] = useState(false);
   return (
     <section className="auth-page">
-      <h1>{signedIn ? "秘密の暗号を確認" : "メンバーログイン"}</h1>
+      <h1>{signedIn ? "メンバーコードを確認" : "メンバーログイン"}</h1>
       {signedIn ? (
         <form
           onSubmit={async (e) => {
@@ -1266,10 +1260,10 @@ function JoinOrLogin({
           }}
         >
           <p>
-            学校メールの確認後、ログイン時と同じ秘密の暗号を入力してください。
+            学校メールを確認したあと、メンバーコードを入力してください。
           </p>
           <label>
-            秘密の暗号
+            メンバーコード
             <PasswordInput
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -1288,7 +1282,7 @@ function JoinOrLogin({
         </form>
       ) : (
         <>
-          <p>投稿・編集には、DataDreamersのメンバー認証が必要です。</p>
+          <p>投稿や編集には、メンバー認証が必要です。</p>
           <Link className="button primary" href="/login">
             ログインする →
           </Link>
@@ -1716,7 +1710,7 @@ function Studio({
                     e.title.includes(query),
                 ) && (
                   <p className="empty">
-                    該当する{kind === "works" ? "成果物" : "記事"}はありません。
+                    投稿はありません。
                   </p>
                 )}
               </div>
@@ -1762,7 +1756,7 @@ function Studio({
                 </tbody>
               </table>
               {!newsItems.some(newsMatches) && (
-                <p className="empty">該当するお知らせはありません。</p>
+                <p className="empty">お知らせはありません。</p>
               )}
             </div>
           </section>

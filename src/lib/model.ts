@@ -130,11 +130,11 @@ export function validateEntry(
       errors[key] = `${label}に「[」「]」や制御文字は使えません。`;
   }
   if (data.slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.slug))
-    errors.slug = "URLスラッグは半角の英小文字・数字・ハイフン（-）で入力してください。";
+    errors.slug = "URLスラッグには半角英小文字・数字・ハイフンのみ使えます。";
   if (publish && !data.content?.trim())
     errors.content = "本文を入力してください。";
   if (data.content?.length > 100000)
-    errors.content = "本文は100,000文字以下で入力してください。";
+    errors.content = "本文は100,000文字以内で入力してください。";
   if (
     (data.groupName != null && typeof data.groupName !== "string") ||
     (data.groupName?.length || 0) > 80
@@ -149,7 +149,7 @@ export function validateEntry(
   )
     errors.eyecatch = "有効な画像URLを指定してください。";
   if (publish && !data.imageAlt?.trim())
-    errors.imageAlt = "画像の内容を説明してください。";
+    errors.imageAlt = "画像の内容を入力してください。";
   if (!["works", "articles"].includes(data.kind))
     errors.kind = "投稿種別が不正です。";
   if (data.kind === "works") {
@@ -177,7 +177,7 @@ export function validateEntry(
         (t) => typeof t !== "string" || !t.trim() || t.length > 40,
       )
     )
-      errors.techStack = "使用技術を1〜10件、各40文字以下で入力してください。";
+      errors.techStack = "技術名をカンマ区切りで入力してください（最大10件、1件40文字まで）。";
     if (!["iframe", "linkOnly"].includes(data.displayMode))
       errors.displayMode = "表示方法を選んでください。";
     if (

@@ -92,3 +92,83 @@ main .field :is(input:not([type="file"], [type="checkbox"], [type="radio"], [typ
     scroll-behavior: auto;
   }
 }
+
+.home-hero::after {
+  background: linear-gradient(0deg, rgb(4 18 35 / 95%), rgb(4 18 35 / 8%) 86%);
+}
+
+.home-hero > .home-hero-copy {
+  padding: var(--space-12) clamp(1rem, 5vw, 4rem) var(--section-space);
+}
+
+main .home-hero h1 {
+  font-size: clamp(2.5rem, 7vw, 6.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.home-hero .home-hero-description {
+  max-inline-size: 32rem;
+  margin-block-start: var(--space-4);
+  letter-spacing: normal;
+  line-height: 1.75;
+}
+
+.home-hero > .home-hero-copy .home-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-6);
+}
+
+main .home-hero .home-hero-actions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid #fff;
+  background: #fff;
+  color: #0e416b;
+}
+
+main .home-hero .home-hero-actions .button + .button {
+  background: #0e416b;
+  color: #fff;
+}
+
+main .home-hero .home-hero-actions .button:hover {
+  border-color: #a8e6ee;
+  background: #a8e6ee;
+  color: #0e416b;
+}
+
+main .home-hero :is(a, button):focus-visible {
+  outline-color: #a8e6ee;
+}
+
+.home-projects-heading {
+  scroll-margin-top: 6rem;
+}
+
+:where(main, .site-header, .site-footer) {
+  line-break: strict;
+}
+
+main :is(h1, h2, h3, p, .prose, .rich-editable, .notice, .hint, .field-error) {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+main :is(h1, h2, h3, p, .notice, .hint, .field-error) {
+  text-wrap: pretty;
+}
+
+.cms-news-page .official-news strong,
+.chat-answer,
+.chat-source-url,
+.account-summary strong,
+.site-header .nav-panel-links > a {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
